@@ -72,7 +72,7 @@ test('Pearch description search polls the saved task instead of starting again',
   });
   await assert.rejects(service.lookup('pearch', contact, state, async () => {}), { code: 'enrichment_pending' });
   assert.equal((await service.lookup('pearch', contact, state, async () => {})).status, 'matched');
-  assert.deepEqual(JSON.parse(requests[0].body), { query: contact.value, limit: 3, type: 'fast', insights: false, async: true });
+  assert.deepEqual(JSON.parse(requests[0].body), { query: contact.value, limit: 3, type: 'pro', insights: true, reveal_emails: true, reveal_phones: true, async: true });
   assert.equal(requests[1].url, 'https://api.pearch.ai/v2/search/status/task%2F1');
   assert.ok(firstProviderMatch('pearch', contact, snapshot, 200));
 });

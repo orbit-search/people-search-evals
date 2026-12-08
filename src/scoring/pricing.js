@@ -3,7 +3,8 @@
 /** @typedef {{ cost: number | null, costDetail?: CostDetail }} CostResult */
 /** @typedef {{ label: string, url: string, usdPerCredit: number, matched?: number, no_match?: number, matchedByType?: Record<string, number> }} Plan */
 
-// Public rates checked 2026-11-19; Orbit rates updated 2026-12-04. Quoted account prices take precedence over these estimates.
+// Monid-routed providers use Monid's exposed USD pricing table (checked 2026-12-08 via /v1/inspect).
+// Direct providers use their published API rates. Settled receipts take precedence over these estimates.
 /** @type {Readonly<Record<string, Plan>>} */
 const plans = {
   orbit: {
@@ -14,21 +15,21 @@ const plans = {
     matchedByType: { face: 10.5 },
   },
   apollo: {
-    label: 'Apollo Organization annual plan',
-    url: 'https://www.apollo.io/insights/how-many-apollo-credits-do-i-have-left-before-i-run-a-large-enrichment-batch',
-    usdPerCredit: 119 * 12 / 72000,
-    matched: 1, no_match: 0,
+    label: 'Apollo via Monid',
+    url: 'https://monid.ai',
+    usdPerCredit: 0.026,
+    matched: 1, no_match: 0, matchedByType: { description: 0 },
   },
   hunterio: {
-    label: 'Hunter Scale annual plan',
-    url: 'https://hunter.io/pricing',
-    usdPerCredit: 2508 / 300000,
-    matched: 0.2, no_match: 0,
+    label: 'Hunter via Monid',
+    url: 'https://monid.ai',
+    usdPerCredit: 0.0049,
+    matched: 1, no_match: 0,
   },
   pdl: {
-    label: 'People Data Labs Pro public starting rate',
-    url: 'https://www.peopledatalabs.com/pricing/person',
-    usdPerCredit: 98 / 350,
+    label: 'People Data Labs via Monid',
+    url: 'https://monid.ai',
+    usdPerCredit: 0.28,
     matched: 1, no_match: 0,
   },
   sixtyfour: {
@@ -44,14 +45,14 @@ const plans = {
     matched: 7, no_match: 0, matchedByType: { name: 1, linkedin: 1, description: 1 },
   },
   datalegion: {
-    label: 'Data Legion base profile via Monid',
-    url: 'https://www.datalegion.ai/docs/api-reference/person-enrichment',
-    usdPerCredit: 0.013,
-    matched: 1, no_match: 0,
+    label: 'Data Legion via Monid',
+    url: 'https://monid.ai',
+    usdPerCredit: 0.01,
+    matched: 1, no_match: 0, matchedByType: { address: 5 },
   },
   contactout: {
-    label: 'ContactOut base profile via Monid',
-    url: 'https://api.contactout.com/#people-enrich-api',
+    label: 'ContactOut via Monid',
+    url: 'https://monid.ai',
     usdPerCredit: 0.02,
     matched: 1, no_match: 0,
   },

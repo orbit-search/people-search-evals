@@ -97,7 +97,7 @@ export class Enrichment {
           throw new EnrichmentError('enrichment_pending', true);
         } else {
           const identity = contact.type === 'linkedin' ? { docid: contact.value.slice(contact.value.lastIndexOf('/') + 1) } : { email: contact.value };
-          const query = new URLSearchParams({ ...identity, with_profile: 'true', reveal_emails: 'false', reveal_phones: 'false', high_freshness: 'false' });
+          const query = new URLSearchParams({ ...identity, with_profile: 'true', reveal_emails: 'true', reveal_phones: 'true', high_freshness: 'true' });
           output = await this.request(`https://api.pearch.ai/v1/profile?${query}`, { Authorization: `Bearer ${key}` }, undefined, true);
         }
       } catch (error) {

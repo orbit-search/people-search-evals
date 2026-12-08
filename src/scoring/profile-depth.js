@@ -1,5 +1,6 @@
 /** @typedef {import('./response-profile.js').ProfileValue} Value */
 /** @typedef {import('./response-profile.js').ProfileRecord} Profile */
+import { isSubstantiveText } from './substantive.js';
 
 const sections = /** @type {const} */ ({
   'Background': 'basic', 'Personal life': 'personalLife', 'Interests': 'passions',
@@ -21,7 +22,7 @@ const contentKeys = new Set(['title', 'description', 'summary', 'name', 'display
 // A section can carry IDs, sources, or display settings even when it has no profile content.
 /** @param {Value | undefined} value @returns {Value | undefined} */
 function content(value) {
-  if (typeof value === 'string') return value.trim() || undefined;
+  if (typeof value === 'string') return isSubstantiveText(value) ? value.trim() : undefined;
   if (typeof value === 'number') return value;
   if (!value || typeof value !== 'object') return undefined;
   if (Array.isArray(value)) {
@@ -62,9 +63,7 @@ export function additionalProfileValues(provider, raw) {
     values.Sources = content(raw.sources);
     const findings = Array.isArray(raw.keyFindings) ? raw.keyFindings.map(record) : [];
     const presence = findings.find(item => item.kind === 'globalWebPresence');
-    const sourceCount = presence?.itemCount ?? (Array.isArray(values.Sources) ? values.Sources.length : 0);
-    values['Web presence'] = content(presence?.displayValue) ?? content(presence?.webPresenceTier)
-      ?? (typeof sourceCount === 'number' && sourceCount > 0 ? `${sourceCount} web source${sourceCount === 1 ? '' : 's'}` : undefined);
+    values['Web presence'] = content(presence?.displayValue) ?? content(presence?.webPresenceTier);
     const income = record(groups.annualIncome ?? groups.annual_income);
     const incomeItem = record(Array.isArray(income.items) ? income.items[0] : undefined);
     values['Estimated annual income'] ??= content(findings.find(item => item.kind === 'annualIncome')?.displayValue)
@@ -76,10 +75,13 @@ export function additionalProfileValues(provider, raw) {
     values['Address history'] = content(raw.street_addresses);
     values['Also known as'] = content(raw.name_aliases);
     values['Employer domains'] = content(raw.job_company_website);
+    values['Personal life'] = content(raw.languages);
   } else if (provider === 'apollo') {
     values['Employer domains'] = content(record(raw.organization).primary_domain);
   } else if (provider === 'hunterio') {
     values['Employer domains'] = content(record(raw.employment).domain);
+  } else if (['datalegion', 'contactout', 'sixtyfour', 'pearch'].includes(provider)) {
+    values['Personal life'] = content(raw.languages);
   }
   return values;
 }

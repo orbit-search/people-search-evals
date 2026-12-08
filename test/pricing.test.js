@@ -46,4 +46,12 @@ test('settled receipts take precedence over estimates, including zero-cost match
   assert.equal(lookupCost('sixtyfour', 'matched', { unit: 'credits', amount: 0 }, undefined).cost, 0);
   assert.equal(lookupCost('pearch', 'matched', undefined, undefined).cost, 0.21);
   assert.equal(lookupCost('pearch', 'incomplete', undefined, undefined).cost, null);
+  // Monid exposed USD rates for all 5 Monid-routed providers:
+  assert.equal(lookupCost('apollo', 'matched', undefined, undefined).cost, 0.026);
+  assert.equal(lookupCost('apollo', 'matched', undefined, undefined, 'description').cost, 0);
+  assert.equal(lookupCost('hunterio', 'matched', undefined, undefined).cost, 0.0049);
+  assert.equal(lookupCost('pdl', 'matched', undefined, undefined).cost, 0.28);
+  assert.equal(lookupCost('datalegion', 'matched', undefined, undefined).cost, 0.01);
+  assert.equal(lookupCost('datalegion', 'matched', undefined, undefined, 'address').cost, 0.05);
+  assert.equal(lookupCost('contactout', 'matched', undefined, undefined).cost, 0.02);
 });

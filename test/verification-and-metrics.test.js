@@ -4,7 +4,12 @@ import {
   DECISION_MODEL,
   DEFAULT_PROVIDERS,
   PROFILE_FIELDS,
+  captureProfile,
+  displayedSearchSeconds,
+  firstProviderMatch,
   inputRates,
+  isSubstantiveText,
+  matchFields,
   providerAverages,
   providerSearchMethods,
   SEARCH_METHODS,
@@ -143,4 +148,88 @@ test('providerSearchMethods matches supportsPersonLookup and exports all 35 prof
       assert.equal(supported, provider === 'orbit' || supportsPersonLookup(provider, id));
     }
   }
+});
+
+test('depth fixes: no Sources/Web presence double-count, competitor languages -> Personal life, Perplexity & Sixtyfour extraction, refusal filtering', () => {
+  // Orbit: Sources alone must NOT synthesize Web presence.
+  const orbitFields = matchFields({ provider: 'orbit' }, {
+    displayName: 'Ada Lovelace',
+    sources: [{ link: 'https://example.test', title: 'Bio' }],
+  });
+  assert.ok(orbitFields.includes('Sources'));
+  assert.ok(!orbitFields.includes('Web presence'));
+
+  // Competitor languages count under Personal life.
+  const pdlFields = matchFields({ provider: 'pdl' }, { full_name: 'Ada Lovelace', languages: ['English', 'French'] });
+  assert.ok(pdlFields.includes('Personal life'));
+
+  // Perplexity extracts Current role, Company, and Bio from title + snippet.
+  const pplxFields = matchFields({ provider: 'perplexity' }, {
+    name: 'Jane Good',
+    title: 'Jane Good | VP Engineering at Stripe',
+    url: 'https://www.linkedin.com/in/jane-good',
+    snippet: 'VP Engineering leading platform reliability at Stripe.',
+  });
+  assert.ok(pplxFields.includes('Current role'));
+  assert.ok(pplxFields.includes('Company'));
+  assert.ok(pplxFields.includes('Bio'));
+  assert.ok(pplxFields.includes('LinkedIn profile'));
+
+  // Sixtyfour extracts full fields while rejecting refusal/placeholder text.
+  assert.equal(isSubstantiveText("I couldn't find an email for this person."), false);
+  assert.equal(isSubstantiveText('Not available'), false);
+  assert.equal(isSubstantiveText('jane@acme.com'), true);
+  const sixtyfourFields = matchFields({ provider: 'sixtyfour', contact: { type: 'linkedin' } }, {
+    fullName: 'Jane Doe',
+    currentPosition: 'CTO',
+    currentCompany: 'Acme',
+    email: "I couldn't find an email address for Jane Doe.",
+    phone: 'Not publicly listed',
+    workHistory: [{ company: 'Acme', title: 'CTO' }],
+    socialProfiles: ['https://github.com/janedoe'],
+    languages: ['English'],
+  });
+  assert.ok(sixtyfourFields.includes('Work history'));
+  assert.ok(sixtyfourFields.includes('Social handles'));
+  assert.ok(sixtyfourFields.includes('Personal life'));
+  assert.ok(!sixtyfourFields.includes('Email'));
+  assert.ok(!sixtyfourFields.includes('Phone number'));
+});
+
+test('Orbit latency waits for first profile sections, displayedSearchSeconds & captureProfile are provider-uniform, and Orbit verifies uniformly', async () => {
+  const contact = { type: 'email', value: 'ada@example.test' };
+  // Enriching with bare displayName (no sections) must NOT trigger firstProviderMatch yet.
+  const noSections = firstProviderMatch('orbit', contact, {
+    status: 'running',
+    provider_results_final: true,
+    results: [{ profile_id: 'ada', status: 'enriching', sources: ['candidate_discovery'], preview: { displayName: 'Ada Lovelace' }, profile: { displayName: 'Ada Lovelace' }, match_summary: { matches: [{ field: 'email', outcome: 'exact' }] } }],
+  }, 200);
+  assert.equal(noSections, null);
+
+  // Once first profile sections arrive, firstProviderMatch fires.
+  const withSections = firstProviderMatch('orbit', contact, {
+    status: 'running',
+    results: [{ profile_id: 'ada', status: 'enriching', profile: { displayName: 'Ada Lovelace', sections: { bio: { bio: 'Mathematician' } } } }],
+  }, 200);
+  assert.equal(withSections?.person.name, 'Ada Lovelace');
+
+  // displayedSearchSeconds treats Orbit identically to other providers.
+  assert.equal(displayedSearchSeconds({ id: 'orbit', status: 'no_match', failure: null, seconds: null, durationSeconds: 4.2 }), 4.2);
+
+  // captureProfile keeps large profiles uniformly for all providers without Orbit-only compaction.
+  const big = { text: 'x'.repeat(600 * 1024), api_key: 'secret' };
+  const captured = captureProfile(big);
+  assert.equal(captured?.text.length, 600 * 1024);
+  assert.equal(captured?.api_key, undefined);
+
+  // verifyProviderMatch verifies Orbit profiles using Orbit's nested identifiers.
+  const orbitVerified = await verifyProviderMatch({
+    provider: 'orbit',
+    contact: { type: 'email', value: 'ada@example.test' },
+    found: { person: { name: 'Ada Lovelace', bio: 'Mathematician' }, profile: { displayName: 'Ada Lovelace', emails: ['ada@example.test'] } },
+    openrouterKey: 'sk-or-test',
+    fetcher: async () => { throw Error('exact match must not call decider'); },
+  });
+  assert.equal(orbitVerified.confirmed, true);
+  assert.equal(orbitVerified.method, 'exact');
 });

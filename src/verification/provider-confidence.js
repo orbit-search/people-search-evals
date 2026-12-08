@@ -85,7 +85,7 @@ function extractIdentifiers(raw, provider) {
   for (const src of [captured, raw]) {
     if (!src || typeof src !== 'object') continue;
     for (const k of ['email', 'workEmail', 'work_email', 'personal_email', 'recommended_personal_email']) addEmail(src[k]);
-    for (const k of ['emails', 'personal_emails', 'work_emails', 'emailAddresses']) {
+    for (const k of ['emails', 'emailDetails', 'personal_emails', 'work_emails', 'emailAddresses']) {
       const list = src[k];
       if (Array.isArray(list)) {
         for (const item of list) {
@@ -106,7 +106,7 @@ function extractIdentifiers(raw, provider) {
     }
     for (const k of ['linkedin', 'linkedin_url', 'linkedinUrl', 'url', 'sourceUrl', 'profile_url']) addUrlOrHandle(src[k]);
     for (const k of ['twitter_username', 'twitter_url', 'github_username', 'github_url', 'username', 'handle']) addUrlOrHandle(src[k]);
-    for (const k of ['socials', 'social_profiles', 'profiles']) {
+    for (const k of ['socials', 'social_profiles', 'socialProfiles', 'profiles']) {
       const list = src[k];
       if (Array.isArray(list)) {
         for (const item of list) {
@@ -118,9 +118,48 @@ function extractIdentifiers(raw, provider) {
         }
       }
     }
+    // Orbit nested sections (socials, basic LinkedIn fact, addresses).
+    const sections = src.sections && typeof src.sections === 'object' && !Array.isArray(src.sections)
+      ? /** @type {Record<string, unknown>} */ (src.sections) : null;
+    if (sections) {
+      const orbitSocials = sections.socials && typeof sections.socials === 'object' && Array.isArray(/** @type {Record<string, unknown>} */ (sections.socials).items)
+        ? /** @type {unknown[]} */ (/** @type {Record<string, unknown>} */ (sections.socials).items) : [];
+      for (const item of orbitSocials) {
+        if (item && typeof item === 'object') {
+          const entry = /** @type {Record<string, unknown>} */ (item);
+          if (typeof entry.media === 'string' && entry.media.toLowerCase() === 'linkedin' && typeof entry.handle === 'string') {
+            addUrlOrHandle(entry.handle.startsWith('http') ? entry.handle : `https://www.linkedin.com/in/${entry.handle.replace(/^@/, '')}`);
+          } else {
+            addUrlOrHandle(entry.handle ?? entry.url);
+          }
+        }
+      }
+      const basicItems = sections.basic && typeof sections.basic === 'object' && Array.isArray(/** @type {Record<string, unknown>} */ (sections.basic).items)
+        ? /** @type {unknown[]} */ (/** @type {Record<string, unknown>} */ (sections.basic).items) : [];
+      for (const item of basicItems) {
+        if (item && typeof item === 'object' && /** @type {Record<string, unknown>} */ (item).kind === 'linkedin') {
+          addUrlOrHandle(/** @type {Record<string, unknown>} */ (item).title);
+        }
+      }
+    }
     for (const k of ['location', 'location_name', 'location_street_address', 'address', 'street_address', 'city', 'state', 'locationName']) {
       const s = text(src[k]);
       if (s) locations.push(s.toLowerCase());
+      else if (k === 'location' && src[k] && typeof src[k] === 'object') {
+        const loc = /** @type {Record<string, unknown>} */ (src[k]);
+        const joined = [text(loc.street), text(loc.city), text(loc.region), text(loc.country)].filter(Boolean).join(', ');
+        if (joined) locations.push(joined.toLowerCase());
+      }
+    }
+    if (Array.isArray(src.addresses)) {
+      for (const addr of src.addresses) {
+        if (typeof addr === 'string' && addr.trim()) locations.push(addr.trim().toLowerCase());
+        else if (addr && typeof addr === 'object') {
+          const a = /** @type {Record<string, unknown>} */ (addr);
+          const joined = [text(a.street ?? a.street_address), text(a.city ?? a.locality), text(a.region ?? a.state), text(a.postalCode ?? a.postal_code)].filter(Boolean).join(', ');
+          if (joined) locations.push(joined.toLowerCase());
+        }
+      }
     }
   }
 
@@ -215,6 +254,8 @@ function isExactNameMatch(targetName, candidate, captured) {
   const names = [
     candidate.name,
     text(captured.name),
+    text(raw.displayName),
+    text(raw.personName),
     text(raw.full_name),
     text(raw.fullName),
     text(raw.name),
@@ -233,18 +274,31 @@ export function usesDeciderVerification(contact) {
  * @param {CandidateInput} candidate @param {Record<string, unknown>} captured */
 function compactProfile(candidate, captured) {
   const raw = candidate.profile ?? {};
+  const headlineObj = raw.headline && typeof raw.headline === 'object' && !Array.isArray(raw.headline)
+    ? /** @type {Record<string, unknown>} */ (raw.headline) : null;
+  const sections = raw.sections && typeof raw.sections === 'object' && !Array.isArray(raw.sections)
+    ? /** @type {Record<string, unknown>} */ (raw.sections) : null;
+  const locObj = raw.location && typeof raw.location === 'object' && !Array.isArray(raw.location)
+    ? /** @type {Record<string, unknown>} */ (raw.location) : null;
+  const orbitBio = sections?.bio && typeof sections.bio === 'object'
+    ? text(/** @type {Record<string, unknown>} */ (sections.bio).bio) || text(/** @type {Record<string, unknown>} */ (sections.bio).summary)
+    : text(sections?.bio);
+  const orbitJobs = sections?.jobs && typeof sections.jobs === 'object' && Array.isArray(/** @type {Record<string, unknown>} */ (sections.jobs).items)
+    ? /** @type {unknown[]} */ (/** @type {Record<string, unknown>} */ (sections.jobs).items) : undefined;
+  const orbitEdu = sections?.education && typeof sections.education === 'object' && Array.isArray(/** @type {Record<string, unknown>} */ (sections.education).items)
+    ? /** @type {unknown[]} */ (/** @type {Record<string, unknown>} */ (sections.education).items) : undefined;
   const merged = {
-    name: candidate.name || text(captured.name) || text(raw.full_name) || text(raw.fullName) || text(raw.name),
-    headline: text(captured.bio) || text(raw.headline) || text(raw.title) || text(raw.summary),
-    role: text(captured.role) || text(raw.job_title) || text(raw.currentPosition),
-    company: text(captured.company) || text(raw.job_company_name) || text(raw.currentCompany),
-    location: text(captured.location) || text(raw.location_name) || text(raw.locationName),
+    name: candidate.name || text(captured.name) || text(raw.displayName) || text(raw.personName) || text(raw.full_name) || text(raw.fullName) || text(raw.name),
+    headline: text(captured.bio) || orbitBio || text(raw.headline) || text(raw.title) || text(raw.summary),
+    role: text(captured.role) || text(headlineObj?.jobTitle) || text(raw.job_title) || text(raw.currentPosition),
+    company: text(captured.company) || text(headlineObj?.companyName) || text(raw.job_company_name) || text(raw.currentCompany),
+    location: text(captured.location) || (locObj ? [text(locObj.city), text(locObj.region), text(locObj.country)].filter(Boolean).join(', ') : '') || text(raw.location_name) || text(raw.locationName),
     linkedin: text(captured.linkedin) || text(raw.linkedin_url) || text(raw.linkedinUrl) || text(raw.url),
     emails: captured.emails ?? raw.emails ?? (raw.email ? [raw.email] : undefined),
-    phones: captured.phones ?? raw.phone_numbers ?? (raw.phone ? [raw.phone] : undefined),
+    phones: captured.phones ?? raw.phoneNumbers ?? raw.phone_numbers ?? (raw.phone ? [raw.phone] : undefined),
     socials: captured.socials,
-    work: Array.isArray(captured.work) ? captured.work.slice(0, 8) : (Array.isArray(raw.experience) ? raw.experience.slice(0, 6) : undefined),
-    education: Array.isArray(captured.education) ? captured.education.slice(0, 5) : undefined,
+    work: Array.isArray(captured.work) ? captured.work.slice(0, 8) : (orbitJobs ? orbitJobs.slice(0, 6) : (Array.isArray(raw.experience) ? raw.experience.slice(0, 6) : undefined)),
+    education: Array.isArray(captured.education) ? captured.education.slice(0, 5) : (orbitEdu ? orbitEdu.slice(0, 5) : undefined),
     snippet: text(raw.snippet || raw.text).slice(0, 1200) || undefined,
   };
   return Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== undefined && v !== '' && (!Array.isArray(v) || v.length > 0)));
@@ -360,7 +414,7 @@ function confirmThreshold() {
   return 0.65;
 }
 
-/** Verify a non-Orbit provider's candidate(s):
+/** Verify any provider's candidate(s) (including Orbit) using uniform rules:
  * - Bare name searches (no company): exact normalized name match only (no decider call).
  * - Unique signals (email, phone, linkedin, handle, address): deterministic exact-identifier/conflict check (no decider call).
  * - Descriptions and name+company/job queries: perplexity/pplx-decider-v1.2 via OpenRouter Decisions API.

@@ -3,6 +3,7 @@ import { supportsRankedSearch } from '../providers/provider-search.js';
 import { linkedInProfile } from './linkedin.js';
 import { hasProfileValue, PROFILE_FIELDS } from './profile-model.js';
 import { additionalProfileValues } from './profile-depth.js';
+import { isSubstantiveText, substantiveValue } from './substantive.js';
 
 /** @typedef {null | string | number | boolean | ProfileValue[] | ProfileRecord} ProfileValue */
 /** @typedef {{ [key: string]: ProfileValue }} ProfileRecord */
@@ -26,21 +27,23 @@ function list(value) {
 
 /** @param {(ProfileValue | undefined)[]} values @returns {ProfileValue | undefined} */
 function distinctValues(...values) {
-  const items = values.flat().filter((value) => value != null && (typeof value !== 'string' || value.trim()));
+  const items = values.flat().map(substantiveValue).filter((value) => value !== undefined);
   const unique = [...new Set(items)];
   return unique.length > 1 ? unique : unique[0];
 }
 
 /** @param {ProfileValue | undefined} details @param {string} key @param {(ProfileValue | undefined)[]} values @returns {ProfileValue | undefined} */
 function contactValues(details, key, ...values) {
-  const represented = new Set(list(details).map((entry) => record(entry)[key]));
-  return distinctValues(details, ...values.flat().filter((value) => value != null && !represented.has(value)));
+  const cleanDetails = substantiveValue(details);
+  const represented = new Set(list(cleanDetails).map((entry) => record(entry)[key]));
+  return distinctValues(cleanDetails, ...values.flat().map(substantiveValue).filter((value) => value !== undefined && !represented.has(value)));
 }
 
 /** @param {ProfileValue | undefined} details @param {string} key @param {ProfileValue | undefined} personal
  * @param {(ProfileValue | undefined)[]} others @returns {ProfileValue | undefined} */
 function emailValues(details, key, personal, ...others) {
-  const addresses = new Set([personal].flat().filter((value) => typeof value === 'string' && value.trim()));
+  const isEmail = (/** @type {ProfileValue | undefined} */ value) => typeof value === 'string' && isSubstantiveText(value) && value.includes('@');
+  const addresses = new Set([personal].flat().filter(isEmail));
   const combined = contactValues(details, key, ...others, personal);
   if (!addresses.size) return combined;
   return distinctValues(...[combined].flat().map((value) => {
@@ -58,7 +61,7 @@ function namedValues(values) {
 
 /** @param {(ProfileValue | undefined)[]} parts @returns {string | undefined} */
 function joinedLocation(...parts) {
-  return parts.filter((part) => typeof part === 'string' && part.trim()).join(', ') || undefined;
+  return parts.filter((part) => typeof part === 'string' && isSubstantiveText(part)).map((part) => part.trim()).join(', ') || undefined;
 }
 
 /** @param {ProfileRecord} profile @param {string[]} path @returns {ProfileValue | undefined} */
@@ -132,8 +135,21 @@ function sharedFields(job, profile) {
         Education: take('educationHistory'), 'Public work': take('research', 'notableWorks'), 'LinkedIn profile': linkedin,
       };
     }
-    case 'perplexity':
-      return { Name: take('name'), 'LinkedIn profile': take('url') };
+    case 'perplexity': {
+      const title = typeof profile.title === 'string' ? profile.title : '';
+      const parts = title.split('|').map((part) => part.trim()).filter(Boolean);
+      const headline = parts.length > 1 ? parts.slice(1).join(' | ').replace(/\s*[-–|]\s*LinkedIn$/i, '').trim() : '';
+      const roleAtCompany = /^(.+?)\s+at\s+(.+)$/i.exec(headline);
+      if (headline) take('title');
+      const snippet = take('snippet');
+      return {
+        Name: take('name'),
+        'Current role': roleAtCompany ? roleAtCompany[1].trim() : headline || undefined,
+        Company: roleAtCompany ? roleAtCompany[2].trim() : undefined,
+        Bio: snippet,
+        'LinkedIn profile': take('url'),
+      };
+    }
     case 'orbit': {
       const name = take('displayName') || take('personName');
       if (profile.personName === name) take('personName');
@@ -229,7 +245,11 @@ function sharedFields(job, profile) {
       if (job.contact && supportsRankedSearch(job.provider, job.contact.type)) return {
         Name: take('fullName'), Location: joinedLocation(take('locationName'), take('locationCountry')),
         'Current role': take('currentPosition'), Company: take('currentCompany'), Bio: take('summary'),
+        'Work history': take('workHistory') ?? take('experience') ?? take('experiences'),
         Education: take('education'), 'LinkedIn profile': take('linkedinUrl'), 'Profile photo': take('logoUrl'),
+        Email: emailValues(take('emails'), 'email', take('email')),
+        'Phone number': distinctValues(take('phones'), take('phoneNumbers'), take('phone')),
+        'Social handles': take('socialProfiles') ?? take('socials'),
         Certifications: take('certifications'), Languages: take('languages'),
       };
       // Reverse lookups echo the submitted contact. Only reverse_email is an enrichment result.
@@ -250,7 +270,7 @@ function sharedFields(job, profile) {
       return {
         'First name': take('first_name'), 'Middle name': take('middle_name'), 'Last name': take('last_name'),
         Location: take('location'), 'Current role': take('title'), Company: current?.company,
-        Bio: take('summary'),
+        Bio: take('summary') ?? take('insights'),
         'Work history': Array.isArray(history) ? history.flatMap((group) => sectionValue(group, 'company_roles') ?? []) : history,
         Education: take('educations'), 'LinkedIn profile': linkedInHandleValue(take('linkedin_slug')), 'Profile photo': take('picture_url'),
         Certifications: take('certifications'), Languages: take('languages'),
@@ -270,10 +290,22 @@ function linkedInHandleValue(value) {
   return linkedInUrl(value, true) ?? value;
 }
 
+/** Clean every projected field value so refusals and placeholders never count as filled fields.
+ * @param {SharedFields} fields @returns {SharedFields} */
+function cleanFields(fields) {
+  /** @type {SharedFields} */
+  const cleaned = {};
+  for (const [key, value] of Object.entries(fields)) {
+    const next = substantiveValue(value);
+    if (next !== undefined) cleaned[/** @type {keyof SharedFields} */ (key)] = next;
+  }
+  return cleaned;
+}
+
 /** @param {ResponseContext} job @param {Record<string, unknown>} profile @returns {ProfileField[]} */
 export function matchFields(job, profile) {
   const raw = /** @type {ProfileRecord} */ (profile);
-  const fields = { ...additionalProfileValues(job.provider, raw), ...sharedFields(job, structuredClone(raw)) };
+  const fields = cleanFields({ ...additionalProfileValues(job.provider, raw), ...sharedFields(job, structuredClone(raw)) });
   // The accepted match supplies the name if the profile does not have a full-name field.
   return PROFILE_FIELDS.filter((field) => field === 'Name' || hasProfileValue(fields[field]));
 }
@@ -281,7 +313,7 @@ export function matchFields(job, profile) {
 /** @param {Job} job @param {ProfileRecord} profile @param {string} [name] @returns {ProfileResponse} */
 function profileResponse(job, profile, name) {
   const extraFields = structuredClone(profile);
-  const fields = { ...additionalProfileValues(job.provider, profile), ...sharedFields(job, extraFields) };
+  const fields = cleanFields({ ...additionalProfileValues(job.provider, profile), ...sharedFields(job, extraFields) });
   if (!hasProfileValue(fields.Name)) fields.Name = name;
   return { fields, extraFields };
 }

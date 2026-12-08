@@ -1,6 +1,6 @@
 {
   "name": "@orbit-search/people-search-evals",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Core evaluation engine for People Search Evals (peoplesearchevals.com): provider adapters, match verification, 35-field profile depth extraction, pricing, and coverage aggregation.",
   "type": "module",
   "license": "MIT",
@@ -34,7 +34,8 @@
     "./scoring/provider-methods": "./src/scoring/provider-methods.js",
     "./scoring/provider-metrics": "./src/scoring/provider-metrics.js",
     "./scoring/response-profile": "./src/scoring/response-profile.js",
-    "./scoring/result": "./src/scoring/result.js"
+    "./scoring/result": "./src/scoring/result.js",
+    "./scoring/substantive": "./src/scoring/substantive.js"
   },
   "scripts": {
     "test": "node --test test/*.test.js"

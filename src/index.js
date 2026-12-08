@@ -20,3 +20,4 @@ export * from './scoring/provider-methods.js';
 export * from './scoring/provider-metrics.js';
 export * from './scoring/response-profile.js';
 export * from './scoring/result.js';
+export * from './scoring/substantive.js';

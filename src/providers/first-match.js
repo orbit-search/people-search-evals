@@ -17,6 +17,25 @@ import { supportsRankedSearch } from './provider-search.js';
 const monidProviders = ['apollo', 'hunterio', 'pdl', 'datalegion', 'contactout'];
 const terminalOrbit = ['completed', 'completed_with_errors', 'failed'];
 
+/** Return true once an Orbit profile contains at least one populated section.
+ * @param {unknown} profile @returns {boolean} */
+function hasOrbitProfileSections(profile) {
+  if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return false;
+  const sections = /** @type {Record<string, unknown>} */ (profile).sections;
+  if (!sections || typeof sections !== 'object' || Array.isArray(sections)) return false;
+  for (const value of Object.values(sections)) {
+    if (typeof value === 'string' && value.trim()) return true;
+    if (Array.isArray(value) && value.length > 0) return true;
+    if (value && typeof value === 'object') {
+      const obj = /** @type {Record<string, unknown>} */ (value);
+      if (Array.isArray(obj.items) && obj.items.length > 0) return true;
+      if (typeof obj.bio === 'string' && obj.bio.trim()) return true;
+      if (typeof obj.summary === 'string' && obj.summary.trim()) return true;
+    }
+  }
+  return false;
+}
+
 /** @typedef {{person: {name: string, bio: string, url?: string}, confidence?: unknown,
  * confidenceStatus?: unknown, responseStatus?: string, runComplete?: boolean,
  * candidateStatus?: string, profileId?: string, generationLevel?: number | null}} FirstMatch */
@@ -47,14 +66,10 @@ export function firstProviderMatch(provider, contact, rawResponse, httpStatus, o
         const conflict = hasOrbitIdentifierConflict(candidate, contact.type);
         const score = orbitConfidenceScore(candidate);
         const level = orbitConfidenceLevel(candidate);
-        const hasSavedProfile = Boolean(candidate.profile && typeof candidate.profile === 'object' &&
-          !Array.isArray(candidate.profile) && Object.keys(candidate.profile).length > 0);
-        // Orbit can settle contact ownership while it is still building the biography.
-        const confirmedContact = isContactLookup &&
-          candidate.status === 'enriching' && typeof candidate.profile_id === 'string' && candidate.profile_id &&
-          exact && ((raw.provider_results_final === true && candidate.sources?.includes('candidate_discovery')) || hasSavedProfile);
-        const enrichingSavedProfile = candidate.status === 'enriching' && hasSavedProfile && !isContactLookup && !conflict;
-        const ready = confirmedContact || enrichingSavedProfile || candidate.status === 'ready' ||
+        const hasSections = hasOrbitProfileSections(candidate.profile);
+        // Stop clocking Orbit latency as soon as the first profile sections arrive (or when ready).
+        const enrichingWithSections = candidate.status === 'enriching' && hasSections && !conflict;
+        const ready = enrichingWithSections || candidate.status === 'ready' ||
           (!isRunning && candidate.status === undefined) ||
           (candidate.status === 'failed' && candidate.generation_level === 2 && candidate.profile?.generationLevel === 2);
         if (!ready) {

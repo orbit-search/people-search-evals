@@ -69,10 +69,8 @@ export function providerResult(job, createdAt, rates) {
 }
 
 /** Displayed search duration in seconds, or undefined when the provider status has no search time.
- * @param {Pick<Result, 'id' | 'status' | 'failure' | 'seconds' | 'durationSeconds'>} result
- * @param {boolean} [captured] @returns {number | null | undefined} */
-export function displayedSearchSeconds(result, captured = false) {
+ * @param {Pick<Result, 'id' | 'status' | 'failure' | 'seconds' | 'durationSeconds'>} result @returns {number | null | undefined} */
+export function displayedSearchSeconds(result) {
   if (result.status !== 'matched' && result.status !== 'no_match' && result.failure !== 'ambiguous') return undefined;
-  const durationSeconds = result.id === 'orbit' && !captured ? null : result.durationSeconds;
-  return result.seconds ?? durationSeconds ?? null;
+  return result.seconds ?? result.durationSeconds ?? null;
 }

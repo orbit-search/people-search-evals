@@ -31,6 +31,7 @@ function sixtyfourQuery({ type, value, company }) {
   if (type === 'description') return { query: value, max_results: MAX_PROVIDER_PROFILES, wait_seconds: 0 };
   if (type === 'linkedin') {
     return {
+      // Sixtyfour default intelligence tier (1 credit) with full structured profile fields.
       person: { linkedin_url: value }, tier: 'low', wait_seconds: 0,
       fields: {
         fullName: 'Full name on the supplied LinkedIn profile',
@@ -39,6 +40,13 @@ function sixtyfourQuery({ type, value, company }) {
         locationName: 'Public profile location',
         summary: 'Public professional bio',
         linkedinUrl: 'Verified LinkedIn profile URL',
+        email: 'Verified work or personal email address if available, otherwise null',
+        phone: 'Phone number if publicly listed, otherwise null',
+        workHistory: 'List of past and current work roles with company, title, and dates',
+        education: 'List of schools, degrees, and dates',
+        certifications: 'Professional certifications if listed, otherwise null',
+        socialProfiles: 'Other public social profile URLs (GitHub, X/Twitter, personal site) if available, otherwise null',
+        languages: 'Languages spoken if listed, otherwise null',
       },
     };
   }
@@ -56,7 +64,7 @@ function pearchQuery({ type, value, company }) {
     { search_requirement: `Full name is ${value}`, must_have: true },
     ...(company ? [{ search_requirement: `Currently works at ${company}`, must_have: true }] : []),
   ] } : { query: value };
-  return { ...search, limit: MAX_PROVIDER_PROFILES, type: 'fast', insights: false, async: true };
+  return { ...search, limit: MAX_PROVIDER_PROFILES, type: 'pro', insights: true, reveal_emails: true, reveal_phones: true, async: true };
 }
 
 /** @param {string} provider @param {LookupContact} contact @param {string} key @param {SearchProgress} progress
