@@ -1,0 +1,42 @@
+{
+  "name": "@orbit-search/people-search-evals",
+  "version": "1.0.0",
+  "description": "Core evaluation engine for People Search Evals (peoplesearchevals.com): provider adapters, match verification, 35-field profile depth extraction, pricing, and coverage aggregation.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/orbit-search/people-search-evals.git"
+  },
+  "homepage": "https://peoplesearchevals.com",
+  "exports": {
+    ".": "./src/index.js",
+    "./providers/enrichment": "./src/providers/enrichment.js",
+    "./providers/enrichment-error": "./src/providers/enrichment-error.js",
+    "./providers/first-match": "./src/providers/first-match.js",
+    "./providers/monid": "./src/providers/monid.js",
+    "./providers/monid-inputs": "./src/providers/monid-inputs.js",
+    "./providers/orbit": "./src/providers/orbit.js",
+    "./providers/people-search": "./src/providers/people-search.js",
+    "./providers/profile-limit": "./src/providers/profile-limit.js",
+    "./providers/provider-search": "./src/providers/provider-search.js",
+    "./verification/provider-confidence": "./src/verification/provider-confidence.js",
+    "./scoring/capture-profiles": "./src/scoring/capture-profiles.js",
+    "./scoring/cost-receipt": "./src/scoring/cost-receipt.js",
+    "./scoring/input-rates": "./src/scoring/input-rates.js",
+    "./scoring/linkedin": "./src/scoring/linkedin.js",
+    "./scoring/pricing": "./src/scoring/pricing.js",
+    "./scoring/profile-depth": "./src/scoring/profile-depth.js",
+    "./scoring/profile-model": "./src/scoring/profile-model.js",
+    "./scoring/provider-methods": "./src/scoring/provider-methods.js",
+    "./scoring/provider-metrics": "./src/scoring/provider-metrics.js",
+    "./scoring/response-profile": "./src/scoring/response-profile.js",
+    "./scoring/result": "./src/scoring/result.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}
