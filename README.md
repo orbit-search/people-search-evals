@@ -1,42 +1,119 @@
-# People Search Evals — Core Evaluation Engine
+<div align="center">
 
-The open-source core evaluation engine that powers [peoplesearchevals.com](https://peoplesearchevals.com).
+<h1>People Search Evals</h1>
 
-The live site imports this package directly (`@orbit-search/people-search-evals`), so every provider API call, match verification check, profile field count, cost calculation, and coverage aggregate on `peoplesearchevals.com` runs this exact code.
+<p><strong>The open-source evaluation engine powering <a href="https://peoplesearchevals.com">peoplesearchevals.com</a></strong></p>
 
-## What's included
+<p>Live benchmarking across 10 people-search APIs — uniform match verification, 35-field depth scoring, and transparent per-call pricing.</p>
 
-### 1. Live provider adapters (`src/providers/`)
-- **`orbit.js`** — Orbit Search (`/v3/search`, `/v3/faces/detect`, candidate ranking, and exact identifier checks)
-- **`enrichment.js`** — Unified router and supported-input capability matrix across all evaluated engines
-- **`monid.js` & `monid-inputs.js`** — Request builders and response parsers for Apollo, Hunter, People Data Labs, Data Legion, and ContactOut
-- **`people-search.js`** — Exa People and Perplexity People Search adapters
-- **`provider-search.js`** — Sixtyfour and Pearch ranked search adapters
-- **`first-match.js`** — Captures the first usable match and candidate pool from each provider response
+<p>
+  <a href="https://peoplesearchevals.com"><img src="https://img.shields.io/badge/Live%20Benchmark-peoplesearchevals.com-0f172a?style=flat-square" alt="Live Benchmark" /></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-24%2B-16a34a?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 24+" /></a>
+  <img src="https://img.shields.io/badge/Dependencies-Zero-0284c7?style=flat-square" alt="Zero Dependencies" />
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-4f46e5?style=flat-square" alt="MIT License" /></a>
+</p>
 
-### 2. Match verification (`src/verification/`)
-- **`provider-confidence.js`** — Uniform match verification across every evaluated provider (including Orbit):
-  - **Bare name lookups (`name` without company):** exact normalized name matches only
-  - **Unique identifiers (`email`, `phone`, `linkedin`, `handle`, `address`):** deterministic identifier checks and conflict rejection
-  - **Descriptions and company-qualified lookups (`description`, `name` + `company`):** scored with `perplexity/pplx-decider-v1.2` via the OpenRouter Decisions API
+<p>
+  <a href="#how-the-benchmark-works">How It Works</a> &nbsp;·&nbsp;
+  <a href="#evaluated-providers">Providers</a> &nbsp;·&nbsp;
+  <a href="#powered-by-monid">Powered by Monid</a> &nbsp;·&nbsp;
+  <a href="#running-tests">Tests</a> &nbsp;·&nbsp;
+  <a href="#repository-layout">Repository Layout</a>
+</p>
 
-### 3. Profile normalization, pricing & scoring (`src/scoring/`)
-- **`profile-model.js` & `profile-depth.js`** — 35 standardized profile fields and field extraction across providers
-- **`substantive.js`** — Filters out empty placeholders and refusal text (e.g. `"I couldn't find..."`, `"N/A"`) so non-substantive text never counts as a filled field
-- **`capture-profiles.js` & `response-profile.js`** — Normalizes raw provider payloads into comparable structured profiles
-- **`cost-receipt.js` & `pricing.js`** — Extracts settled USD/credit receipts from provider responses and falls back to Monid's exposed USD pricing table (for Monid-routed providers) or documented public API rates
-- **`result.js`** — Produces per-provider lookup results (status, latency, depth, cost)
-- **`provider-methods.js`** — Derives each provider's supported search methods directly from the live adapter matrix
-- **`provider-metrics.js` & `input-rates.js`** — Computes aggregate **Coverage** (including unsupported inputs as misses), **Depth**, **Cost**, **Latency**, and per-input match rates
+</div>
 
-## Running tests
+---
 
-Requires Node.js 24+ (zero runtime dependencies):
+The live site at [peoplesearchevals.com](https://peoplesearchevals.com) imports `@orbit-search/people-search-evals` directly in production. Every provider API request, match verification check, profile field count, cost calculation, and coverage aggregate shown on the site executes this exact code.
+
+## How the Benchmark Works
+
+### 1. Live Multi-Provider Execution
+Lookups run live against **10 people-search providers** across up to 8 input types — **Name**, **Email**, **Phone**, **LinkedIn**, **Description**, **Social handle**, **Address**, and **Face Search** — routed through each provider's live supported capability matrix.
+
+### 2. Uniform Match Verification
+Every evaluated provider (including Orbit) passes through the exact same verification pipeline before a response can be counted as a match:
+
+- **Bare name lookups** (name without company): exact normalized name matches only.
+- **Unique identifiers** (email, phone, LinkedIn, social handle, address): deterministic identifier verification with conflict rejection.
+- **Descriptions and company-qualified lookups** (description, or name + company): adjudicated with `perplexity/pplx-decider-v1.2` via the OpenRouter Decisions API.
+
+### 3. 35-Field Depth Scoring & Refusal Filtering
+Raw payloads from every provider are normalized into **35 standardized profile fields** spanning core identity, contact details, work history, education, social and web presence, and background enrichment. Empty placeholders and refusal text (such as `"N/A"`, `"Unknown"`, or `"I couldn't find..."`) are stripped automatically so non-substantive responses never count as filled fields.
+
+### 4. Transparent Pricing
+Cost tracking prioritizes **settled USD and credit billing receipts** returned directly by provider APIs (including Monid billing receipts and Exa's reported request cost). When a settled receipt is unavailable, cost falls back to Monid's exposed per-call USD pricing table (for Monid-routed providers) or documented public API rates.
+
+### 5. Headline Metrics
+
+| Metric | How it is measured |
+| :--- | :--- |
+| **Coverage** | Verified matches divided by total attempted lookups. Unsupported inputs count as misses so narrow providers are not rewarded for skipping inputs they cannot run. |
+| **Depth** | Count of populated fields (out of 35 standardized profile fields) across verified matches, after refusal and placeholder filtering. |
+| **Cost** | Per-lookup USD cost on verified matches, derived from settled receipts or transparent per-call rates. |
+| **Latency** | End-to-end wall-clock response time on verified matches. |
+
+## Evaluated Providers
+
+| Provider | Routing | Supported Inputs |
+| :--- | :--- | :--- |
+| **Orbit** | Direct API | Name, Email, Phone, LinkedIn, Description, Social handle, Address, Face Search |
+| **People Data Labs** | [Monid](https://monid.ai) | Name, Email, Phone, LinkedIn, Description, Social handle, Address |
+| **Data Legion** | [Monid](https://monid.ai) | Name, Email, Phone, LinkedIn, Description, Address |
+| **ContactOut** | [Monid](https://monid.ai) | Name, Email, Phone, LinkedIn, Description |
+| **Sixtyfour** | Direct API | Name, Email, Phone, LinkedIn, Description |
+| **Apollo** | [Monid](https://monid.ai) | Name, Email, LinkedIn, Description |
+| **Pearch** | Direct API | Name, Email, LinkedIn, Description |
+| **Hunter** | [Monid](https://monid.ai) | Email, LinkedIn |
+| **Exa** | Direct API | Name, Description |
+| **Perplexity** | Direct API | Name, Description |
+
+## Powered by Monid
+
+People Search Evals uses **[Monid](https://monid.ai)** to execute **Apollo**, **Hunter**, **People Data Labs**, **Data Legion**, and **ContactOut** live through a single unified pay-per-call API — without managing five separate vendor subscriptions, seat minimums, or bespoke billing tiers. Each lookup runs against the live upstream provider and is accounted for using Monid's transparent per-call pricing and settled run receipts.
+
+## Running Tests
+
+Requires **Node.js 24+** with zero runtime dependencies:
 
 ```bash
 npm test
 ```
 
+## Repository Layout
+
+| Path | Description |
+| :--- | :--- |
+| [`src/index.js`](src/index.js) | Public package entry point re-exporting all modules |
+| **Provider Adapters** | |
+| [`src/providers/enrichment.js`](src/providers/enrichment.js) | Unified lookup router and supported-input capability matrix |
+| [`src/providers/orbit.js`](src/providers/orbit.js) | Orbit Search (`/v3/search`, `/v3/faces/detect`, ranking, exact checks) |
+| [`src/providers/monid.js`](src/providers/monid.js) | Monid live run client and status/receipt handling |
+| [`src/providers/monid-inputs.js`](src/providers/monid-inputs.js) | Request builders for Apollo, Hunter, PDL, Data Legion, and ContactOut |
+| [`src/providers/people-search.js`](src/providers/people-search.js) | Exa People and Perplexity People Search adapters |
+| [`src/providers/provider-search.js`](src/providers/provider-search.js) | Sixtyfour and Pearch ranked search adapters |
+| [`src/providers/first-match.js`](src/providers/first-match.js) | First usable match and candidate pool capture |
+| [`src/providers/enrichment-error.js`](src/providers/enrichment-error.js) | Structured provider error and retryability primitives |
+| [`src/providers/profile-limit.js`](src/providers/profile-limit.js) | Shared per-provider candidate cap |
+| **Match Verification** | |
+| [`src/verification/provider-confidence.js`](src/verification/provider-confidence.js) | Uniform verification across all providers (exact name, deterministic IDs, conflict rejection, `pplx-decider-v1.2`) |
+| **Normalization, Pricing & Scoring** | |
+| [`src/scoring/profile-model.js`](src/scoring/profile-model.js) | 35 standardized profile fields and result status primitives |
+| [`src/scoring/profile-depth.js`](src/scoring/profile-depth.js) | Extended profile field extraction across providers |
+| [`src/scoring/substantive.js`](src/scoring/substantive.js) | Empty placeholder and refusal-text filter |
+| [`src/scoring/capture-profiles.js`](src/scoring/capture-profiles.js) | Raw provider payload normalization into comparable profiles |
+| [`src/scoring/response-profile.js`](src/scoring/response-profile.js) | Structured profile value extraction and mapping |
+| [`src/scoring/linkedin.js`](src/scoring/linkedin.js) | LinkedIn profile URL and slug normalization |
+| [`src/scoring/cost-receipt.js`](src/scoring/cost-receipt.js) | Settled USD and credit receipt parsing |
+| [`src/scoring/pricing.js`](src/scoring/pricing.js) | Monid USD pricing table and public API rate fallbacks |
+| [`src/scoring/result.js`](src/scoring/result.js) | Per-provider lookup result assembly (status, latency, depth, cost) |
+| [`src/scoring/provider-methods.js`](src/scoring/provider-methods.js) | Supported search-method matrix derived from live adapters |
+| [`src/scoring/provider-metrics.js`](src/scoring/provider-metrics.js) | Aggregate Coverage, Depth, Cost, and Latency calculation |
+| [`src/scoring/input-rates.js`](src/scoring/input-rates.js) | Per-input match rate aggregation |
+| **Tests** | |
+| [`test/`](test/) | Unit tests for [routing](test/provider-routing.test.js), [pricing](test/pricing.test.js), and [verification & metrics](test/verification-and-metrics.test.js) |
+
 ## License
 
-MIT
+[MIT](LICENSE)
