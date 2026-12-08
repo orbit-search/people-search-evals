@@ -137,13 +137,15 @@ function sharedFields(job, profile) {
     }
     case 'perplexity': {
       const title = typeof profile.title === 'string' ? profile.title : '';
-      const parts = title.split('|').map((part) => part.trim()).filter(Boolean);
-      const headline = parts.length > 1 ? parts.slice(1).join(' | ').replace(/\s*[-–|]\s*LinkedIn$/i, '').trim() : '';
+      const parts = title.split('|').map((part) => part.trim()).filter((part) => part && !/^linkedin$/i.test(part));
+      const headline = parts.length > 1 ? parts[1].replace(/\s*[-–]\s*LinkedIn$/i, '').trim() : '';
+      const location = parts.length > 2 ? parts[2].replace(/\s*[-–]\s*LinkedIn$/i, '').trim() : undefined;
       const roleAtCompany = /^(.+?)\s+at\s+(.+)$/i.exec(headline);
-      if (headline) take('title');
+      if (headline || location) take('title');
       const snippet = take('snippet');
       return {
         Name: take('name'),
+        Location: location || undefined,
         'Current role': roleAtCompany ? roleAtCompany[1].trim() : headline || undefined,
         Company: roleAtCompany ? roleAtCompany[2].trim() : undefined,
         Bio: snippet,

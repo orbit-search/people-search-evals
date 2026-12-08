@@ -189,13 +189,6 @@ export function evaluateDeterministicSignals(contact, raw, provider) {
     if (emails.has(target)) {
       out.exactMatch = true;
       out.reason = 'exact_email';
-    } else if (emails.size > 0) {
-      const domain = target.split('@')[1] || '';
-      const sameCorpDomain = domain && !WEBMAIL_DOMAINS.has(domain) && [...emails].some((e) => e.endsWith('@' + domain));
-      if (!sameCorpDomain && !WEBMAIL_DOMAINS.has(domain)) {
-        out.conflict = true;
-        out.reason = 'email_domain_conflict';
-      }
     }
     return out;
   }
