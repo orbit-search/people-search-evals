@@ -163,4 +163,27 @@ test('Enrichment preserves Retry-After delays and calls beforeRequest only for a
     (err) => err.code === 'enrichment_http_429' && err.retryable === true && err.retryAfter === 45,
   );
   assert.equal(beforeCalls, 1);
+
+  // Async beforeRequest hooks must finish before the provider request starts (direct and Monid).
+  const events = [];
+  const asyncDirect = new Enrichment({ pearch: 'test-key' }, undefined, async () => {
+    events.push('fetch');
+    return Response.json({ profile: { first_name: 'Ada', last_name: 'Lovelace' } });
+  });
+  await asyncDirect.lookup('pearch', { type: 'email', value: 'ada@example.com' }, {}, async () => {}, async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    events.push('hook');
+  });
+  assert.deepEqual(events, ['hook', 'fetch']);
+
+  const monidEvents = [];
+  const monid = new Monid('test-key', async () => {
+    monidEvents.push('fetch');
+    return Response.json({ runId: 'r1', status: 'COMPLETED', providerResponse: { httpStatus: 404 } });
+  });
+  await new Enrichment({}, monid).lookup('apollo', { type: 'email', value: 'ada@example.com' }, {}, async () => {}, async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    monidEvents.push('hook');
+  });
+  assert.deepEqual(monidEvents, ['hook', 'fetch']);
 });

@@ -73,13 +73,13 @@ export class Enrichment {
     if (!supportsPersonLookup(provider, contact.type)) return { status: 'unsupported' };
     if (def.routing === 'monid') {
       if (!this.monid) return { status: 'not_configured' };
-      beforeRequest?.();
+      await beforeRequest?.();
       return this.monid.lookupProvider(provider, contact, state, save);
     }
     const key = this.keys[provider];
     if (!key) return { status: 'not_configured' };
     if (!def.lookup) throw new EnrichmentError('enrichment_unknown_provider');
-    beforeRequest?.();
+    await beforeRequest?.();
     return def.lookup({ contact, key, state, save, request: this.request.bind(this) });
   }
 }
