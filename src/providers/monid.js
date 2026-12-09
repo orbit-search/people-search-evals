@@ -62,7 +62,12 @@ export class Monid {
       await save();
     }
     if (!terminal.includes(snapshot.status)) throw new MonidError('monid_still_running', true);
-    if (snapshot.status === 'BLOCKED') throw new MonidError('monid_budget_blocked');
+    if (snapshot.status === 'BLOCKED') {
+      const insufficientCredits = Array.isArray(snapshot.controls) && snapshot.controls.some((control) =>
+        control?.controlType === 'WORKSPACE_WALLET_BALANCE');
+      throw new MonidError(insufficientCredits ? 'monid_insufficient_credits' : 'monid_budget_blocked');
+    }
+    if (snapshot.providerResponse?.httpStatus === 402) throw new MonidError('monid_http_402');
     return snapshot;
   }
 

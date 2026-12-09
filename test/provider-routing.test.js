@@ -121,3 +121,46 @@ test('street searches submit a standalone address and retain household members a
     assert.equal(candidates[0].name, 'Ada Example');
   }
 });
+
+test('Monid distinguishes wallet credit exhaustion from spending-control blocks and surfaces 402s', async () => {
+  const blocked = (controls) => new Monid('test-key', async () => Response.json({
+    runId: 'run-1', status: 'BLOCKED', controls,
+  }));
+  await assert.rejects(
+    blocked([{ controlType: 'WORKSPACE_WALLET_BALANCE' }]).lookupProvider('pdl', { type: 'email', value: 'ada@example.com' }, {}, async () => {}),
+    { code: 'monid_insufficient_credits' },
+  );
+  await assert.rejects(
+    blocked([{ controlType: 'DAILY_SPEND_CAP' }]).lookupProvider('pdl', { type: 'email', value: 'ada@example.com' }, {}, async () => {}),
+    { code: 'monid_budget_blocked' },
+  );
+  const http402 = new Monid('test-key', async () => Response.json({
+    runId: 'run-2', status: 'FAILED', providerResponse: { httpStatus: 402 },
+  }));
+  await assert.rejects(
+    http402.lookupProvider('pdl', { type: 'email', value: 'ada@example.com' }, {}, async () => {}),
+    { code: 'monid_http_402' },
+  );
+});
+
+test('Enrichment preserves Retry-After delays and calls beforeRequest only for active provider requests', async () => {
+  let beforeCalls = 0;
+  const service = new Enrichment({ pearch: 'test-key' }, undefined, async () =>
+    new Response('', { status: 429, headers: { 'Retry-After': '45' } }));
+  // Unsupported and unconfigured lookups must not trigger beforeRequest.
+  assert.deepEqual(
+    await service.lookup('pearch', { type: 'phone', value: '+14155552671' }, {}, async () => {}, () => { beforeCalls++; }),
+    { status: 'unsupported' },
+  );
+  assert.deepEqual(
+    await service.lookup('sixtyfour', { type: 'email', value: 'ada@example.com' }, {}, async () => {}, () => { beforeCalls++; }),
+    { status: 'not_configured' },
+  );
+  assert.equal(beforeCalls, 0);
+
+  await assert.rejects(
+    service.lookup('pearch', { type: 'email', value: 'ada@example.com' }, {}, async () => {}, () => { beforeCalls++; }),
+    (err) => err.code === 'enrichment_http_429' && err.retryable === true && err.retryAfter === 45,
+  );
+  assert.equal(beforeCalls, 1);
+});

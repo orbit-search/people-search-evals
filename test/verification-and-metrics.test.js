@@ -269,3 +269,57 @@ test('Orbit latency waits for first profile sections, displayedSearchSeconds & c
   assert.equal(orbitVerified.confirmed, true);
   assert.equal(orbitVerified.method, 'exact');
 });
+
+test('named-email lookups confirm exact email or name directly and use perplexity/pplx-decider-v1.2 when name differs', async () => {
+  let deciderCalls = 0;
+  const fetcher = async (_url, options) => {
+    deciderCalls++;
+    const body = JSON.parse(options.body);
+    assert.equal(body.model, DECISION_MODEL);
+    assert.equal(body.state.name_hint, 'Ada Lovelace');
+    assert.equal(body.state.search_query, 'Ada Lovelace <ada@example.test>');
+    const score = body.state.profile.name === 'Augusta Ada King' ? 0.91 : 0.08;
+    return new Response(JSON.stringify({
+      model: DECISION_MODEL,
+      answers: { same_person: { type: 'noul', noul: score } },
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+
+  // Matching name without echoed email confirms immediately without decider.
+  const exactName = await verifyProviderMatch({
+    provider: 'pearch',
+    contact: { type: 'email', value: 'ada@example.test', name: 'Ada Lovelace' },
+    found: { person: { name: 'Ada Lovelace', bio: 'Mathematician' }, profile: { first_name: 'Ada', last_name: 'Lovelace' } },
+    openrouterKey: 'sk-or-test',
+    fetcher,
+  });
+  assert.equal(exactName.confirmed, true);
+  assert.equal(exactName.method, 'exact');
+  assert.equal(deciderCalls, 0);
+
+  // Different name without echoed email invokes decider and accepts alias/nickname with high score.
+  const aliasMatch = await verifyProviderMatch({
+    provider: 'pearch',
+    contact: { type: 'email', value: 'ada@example.test', name: 'Ada Lovelace' },
+    found: { person: { name: 'Augusta Ada King', bio: 'Mathematician' }, profile: { first_name: 'Augusta Ada', last_name: 'King' } },
+    openrouterKey: 'sk-or-test',
+    fetcher,
+  });
+  assert.equal(aliasMatch.confirmed, true);
+  assert.equal(aliasMatch.method, 'decider');
+  assert.equal(aliasMatch.confidenceLevel, 'high');
+  assert.equal(deciderCalls, 1);
+
+  // Unrelated person without echoed email is rejected by decider.
+  const wrongPerson = await verifyProviderMatch({
+    provider: 'pearch',
+    contact: { type: 'email', value: 'ada@example.test', name: 'Ada Lovelace' },
+    found: { person: { name: 'John Smith', bio: 'Sales' }, profile: { first_name: 'John', last_name: 'Smith' } },
+    openrouterKey: 'sk-or-test',
+    fetcher,
+  });
+  assert.equal(wrongPerson.confirmed, false);
+  assert.equal(wrongPerson.method, 'decider');
+  assert.equal(wrongPerson.confidenceLevel, 'low');
+  assert.equal(deciderCalls, 2);
+});

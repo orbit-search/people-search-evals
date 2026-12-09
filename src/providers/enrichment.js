@@ -46,17 +46,21 @@ export class Enrichment {
         // Body cleanup must not hide a known HTTP outcome, especially a no-match 404.
         await response.body?.cancel().catch(() => {});
       }
-      throw new EnrichmentError(
+      const error = new EnrichmentError(
         `enrichment_http_${response.status}`,
         response.status === 429 || (!paid && response.status >= 500),
         providerCode,
       );
+      const retryAfter = response.headers.get('retry-after');
+      const delay = /^\d+$/.test(retryAfter ?? '') ? Number(retryAfter) : (Date.parse(retryAfter ?? '') - Date.now()) / 1000;
+      error.retryAfter = Number.isFinite(delay) ? Math.max(0, delay) : 0;
+      throw error;
     }
     try { return await response.json(); }
     catch { throw new EnrichmentError('enrichment_invalid_response'); }
   }
 
-  async lookup(provider, contact, state, save) {
+  async lookup(provider, contact, state, save, beforeRequest) {
     const def = getProvider(provider);
     if (!def || def.routing === 'orbit') throw new EnrichmentError('enrichment_unknown_provider');
     if (!['email', 'phone', 'name', 'linkedin', 'description', 'handle', 'address'].includes(contact.type) ||
@@ -69,11 +73,13 @@ export class Enrichment {
     if (!supportsPersonLookup(provider, contact.type)) return { status: 'unsupported' };
     if (def.routing === 'monid') {
       if (!this.monid) return { status: 'not_configured' };
+      beforeRequest?.();
       return this.monid.lookupProvider(provider, contact, state, save);
     }
     const key = this.keys[provider];
     if (!key) return { status: 'not_configured' };
     if (!def.lookup) throw new EnrichmentError('enrichment_unknown_provider');
+    beforeRequest?.();
     return def.lookup({ contact, key, state, save, request: this.request.bind(this) });
   }
 }

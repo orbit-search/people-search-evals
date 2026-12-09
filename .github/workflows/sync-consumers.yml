@@ -1,0 +1,106 @@
+name: Sync Consumers
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to sync to downstream consumers (e.g. v1.4.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        repo:
+          - orbit-search/orbit-evals
+          - orbit-search/finder-bot
+    steps:
+      - name: Resolve and validate tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$'; then
+            echo "::error::Invalid release tag: $TAG"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Verify sync token is configured
+        env:
+          HAS_TOKEN: ${{ secrets.SYNC_CONSUMERS_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error::Missing SYNC_CONSUMERS_TOKEN secret (needs contents:write and pull_requests:write on orbit-search/orbit-evals and orbit-search/finder-bot)."
+            exit 1
+          fi
+
+      - name: Checkout consumer repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repo }}
+          token: ${{ secrets.SYNC_CONSUMERS_TOKEN }}
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Bump @orbit-search/people-search-evals and verify
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: npm run bump:engine -- "$TAG"
+
+      - name: Open or update sync pull request
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_CONSUMERS_TOKEN }}
+          REPO: ${{ matrix.repo }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Consumer $REPO is already synced to $TAG."
+            exit 0
+          fi
+
+          BRANCH="sync/people-search-evals-${TAG}"
+          git config user.name "orbit-evals-sync[bot]"
+          git config user.email "bot@orbitsearch.com"
+          git checkout -B "$BRANCH"
+          git add -A
+          git commit -m "chore: sync @orbit-search/people-search-evals to ${TAG}"
+          git push --force-with-lease origin "$BRANCH"
+
+          EXISTING_PR=$(gh pr list --repo "$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number // ""')
+          TITLE="chore: sync @orbit-search/people-search-evals to ${TAG}"
+          BODY=$(cat <<EOF
+          Automated sync from [orbit-search/people-search-evals](https://github.com/orbit-search/people-search-evals/releases/tag/${TAG}) (\`${SOURCE_SHA}\`).
+
+          - Updated \`@orbit-search/people-search-evals\` to \`${TAG}\`
+          - Synced bundled provider logos
+          - Verified local tests and build via \`npm run bump:engine -- ${TAG}\`
+          EOF
+          )
+
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --repo "$REPO" --title "$TITLE" --body "$BODY"
+          else
+            gh pr create --repo "$REPO" --base main --head "$BRANCH" --title "$TITLE" --body "$BODY"
+          fi
