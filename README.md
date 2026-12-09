@@ -79,7 +79,7 @@ Once merged and your API key is provisioned for your declared `envKey`, your pro
 
 ## Downstream Sync
 
-Pushing a version tag (`v*.*.*`) triggers [`.github/workflows/sync-consumers.yml`](.github/workflows/sync-consumers.yml), which runs `npm run bump:engine -- <tag>` in both `orbit-search/orbit-evals` and `orbit-search/finder-bot` and opens or updates a sync pull request in each repository (requires a `SYNC_CONSUMERS_TOKEN` secret with `contents: write` and `pull_requests: write` on both repositories).
+Pushing a version tag (`v*.*.*`) lets downstream consumers (`orbit-search/orbit-evals` and `orbit-search/finder-bot`) sync automatically via `npm run bump:engine -- <tag>`. Orbit's internal sync runs from `orbit-infrastructure/.github/workflows/people-search-evals-sync.yml` using short-lived GitHub App tokens (no secrets are stored in this public repository); forks can optionally set `SYNC_CONSUMERS_TOKEN` to run [`.github/workflows/sync-consumers.yml`](.github/workflows/sync-consumers.yml) directly.
 
 ## Powered by Monid
 
