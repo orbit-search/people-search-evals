@@ -4,14 +4,7 @@
 
 <p><strong>The open-source evaluation engine powering <a href="https://peoplesearchevals.com">peoplesearchevals.com</a></strong></p>
 
-<p>Live benchmarking across 12 people-search APIs — uniform match verification, 35-field depth scoring, and transparent per-call pricing.</p>
-
-<p>
-  <a href="https://peoplesearchevals.com"><img src="https://img.shields.io/badge/Live%20Benchmark-peoplesearchevals.com-0f172a?style=flat-square" alt="Live Benchmark" /></a>
-  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-24%2B-16a34a?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 24+" /></a>
-  <img src="https://img.shields.io/badge/Dependencies-Zero-0284c7?style=flat-square" alt="Zero Dependencies" />
-  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-4f46e5?style=flat-square" alt="MIT License" /></a>
-</p>
+<p>Live benchmarking across people-search APIs — uniform match verification, 35-field depth scoring, and transparent per-call pricing.</p>
 
 <p>
   <a href="#how-the-benchmark-works">How It Works</a> &nbsp;·&nbsp;
@@ -31,7 +24,7 @@ The live site at [peoplesearchevals.com](https://peoplesearchevals.com) imports 
 ## How the Benchmark Works
 
 ### 1. Live Multi-Provider Execution
-Lookups run live against **12 people-search providers** across up to 8 input types — **Name**, **Email**, **Phone**, **LinkedIn**, **Description**, **Social handle**, **Address**, and **Face Search** — routed through each provider's live supported capability matrix.
+Lookups run live against people-search providers across multiple input types — **Name**, **Email**, **Phone**, **LinkedIn**, **Description**, **Social handle**, **Address**, and **Face Search** — routed through each provider's live supported capability matrix.
 
 ### 2. Uniform Match Verification
 Every evaluated provider (including Orbit) passes through the exact same verification pipeline before a response can be counted as a match:
@@ -86,7 +79,7 @@ Once merged and your API key is provisioned for your declared `envKey`, your pro
 
 ## Powered by Monid
 
-People Search Evals uses **[Monid](https://monid.ai)** to execute **Apollo**, **Hunter**, **People Data Labs**, **Data Legion**, and **ContactOut** live through a single unified pay-per-call API — without managing five separate vendor subscriptions, seat minimums, or bespoke billing tiers. Each lookup runs against the live upstream provider and is accounted for using Monid's transparent per-call pricing and settled run receipts.
+People Search Evals uses **[Monid](https://monid.ai)** to execute **Apollo**, **Hunter**, **People Data Labs**, **Data Legion**, and **ContactOut** live through a single unified pay-per-call API — without managing separate vendor subscriptions, seat minimums, or bespoke billing tiers. Each lookup runs against the live upstream provider and is accounted for using Monid's transparent per-call pricing and settled run receipts.
 
 ## Running Tests
 
