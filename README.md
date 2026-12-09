@@ -16,6 +16,7 @@
 <p>
   <a href="#how-the-benchmark-works">How It Works</a> &nbsp;·&nbsp;
   <a href="#evaluated-providers">Providers</a> &nbsp;·&nbsp;
+  <a href="#add-your-provider">Add Your Provider</a> &nbsp;·&nbsp;
   <a href="#powered-by-monid">Powered by Monid</a> &nbsp;·&nbsp;
   <a href="#running-tests">Tests</a> &nbsp;·&nbsp;
   <a href="#repository-layout">Repository Layout</a>
@@ -71,7 +72,17 @@ Cost tracking prioritizes **settled USD and credit billing receipts** returned d
 | **Context.dev** | Direct API | Name, Email, LinkedIn, Description |
 | **Firecrawl Alexandria** | Direct API | Name, Email, Phone, LinkedIn, Description, Social handle, Address |
 
-Want to add another provider? See [`ADDING_PROVIDERS.md`](ADDING_PROVIDERS.md) for the standardized adapter contract and template.
+## Add Your Provider
+
+Building a people-search or enrichment API? You can add your provider to [peoplesearchevals.com](https://peoplesearchevals.com) in a single pull request — no changes to the web app required:
+
+```bash
+npm run new-provider -- yourprovider --name "Your Provider" --mode sync --inputs name,email,linkedin,description --logo png
+# Add your adapter logic, unit tests, and assets/providers/yourprovider.png, then verify:
+npm test && npm run check:providers
+```
+
+Once merged and your API key is provisioned for your declared `envKey`, your provider automatically populates across live comparisons, charts, `/learn-more`, and 35-field depth scoring. See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`ADDING_PROVIDERS.md`](ADDING_PROVIDERS.md).
 
 ## Powered by Monid
 

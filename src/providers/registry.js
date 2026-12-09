@@ -14,6 +14,7 @@ import exa from './adapters/exa.js';
 import perplexity from './adapters/perplexity.js';
 import contextdev from './adapters/contextdev.js';
 import firecrawl from './adapters/firecrawl.js';
+// @provider-imports-end
 
 /** @typedef {import('./contract.js').ProviderDefinition} ProviderDefinition */
 
@@ -32,6 +33,7 @@ export const PROVIDER_LIST = Object.freeze([
   perplexity,
   contextdev,
   firecrawl,
+  // @provider-list-end
 ]);
 
 /** Fast lookup map by provider ID.
