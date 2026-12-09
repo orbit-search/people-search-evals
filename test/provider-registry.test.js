@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildDeciderRequest,
   defineProvider,
   Enrichment,
+  evaluateDeterministicSignals,
   firstProviderMatch,
   getProvider,
   lookupCharge,
@@ -14,6 +16,7 @@ import {
   providerResponses,
   providerResult,
   providerSearchMethods,
+  rankOrbitCandidates,
   verifyProviderMatch,
   visibleProviderIds,
 } from '../src/index.js';
@@ -259,6 +262,14 @@ test('Firecrawl Alexandria submits async Agent v2 job with exchange enabled, pol
   assert.deepEqual(charge, { unit: 'credits', amount: 42 });
   assert.ok(Math.abs(lookupCost('firecrawl', 'matched', charge, undefined, 'email').cost - 42 * (99 / 100000)) < 1e-9);
 
+  // Fallback to exchange.creditsUsed when top-level creditsUsed is null/absent.
+  const exchangeOnlyCharge = lookupCharge(
+    new URL('https://api.firecrawl.dev/v2/agent/agent-job-2'),
+    new Headers(),
+    { status: 'completed', creditsUsed: null, exchange: { enabled: true, paidCalls: 1, creditsUsed: 20 } },
+  );
+  assert.deepEqual(exchangeOnlyCharge, { unit: 'credits', amount: 20 });
+
   // Field projection and depth.
   const [view] = providerResponses([{ provider: 'firecrawl', responseProfile: completedPayload.data.profiles[0] }]);
   assert.equal(view.fields.Name, 'Ada Lovelace');
@@ -269,4 +280,99 @@ test('Firecrawl Alexandria submits async Agent v2 job with exchange enabled, pol
   assert.deepEqual(view.fields['Personal life'], ['English', 'French']);
   assert.deepEqual(view.fields.Sources, ['https://analytical.example/team']);
   assert.equal(getProvider('firecrawl')?.hideWhenUnconfigured, true);
+});
+
+test('rankOrbitCandidates prefers substantive exact-name profiles over thin stubs on bare-name searches', () => {
+  const exactNameSummary = { matches: [{ field: 'name', outcome: 'exact' }] };
+  const thinHighSourceStub = {
+    confidence: 0.308,
+    match_summary: exactNameSummary,
+    preview: { displayName: 'Daniel Kim', sourceCount: 71 },
+    profile: { displayName: 'Daniel Kim', sections: { socials: { items: [] } } },
+  };
+  const joblessStub = {
+    confidence: 0.31,
+    match_summary: exactNameSummary,
+    preview: { displayName: 'Daniel Kim', sourceCount: 11 },
+    profile: { displayName: 'Daniel Kim', sections: { bio: { bio: 'Daniel Kim' }, socials: { items: [{ media: 'x', handle: 'dk' }] } } },
+  };
+  const substantiveLowerSources = {
+    confidence: 0.272,
+    match_summary: exactNameSummary,
+    preview: { displayName: 'Daniel Kim', sourceCount: 4 },
+    profile: {
+      displayName: 'Daniel Kim',
+      headline: { jobTitle: 'VP', companyName: 'Saba Capital Management', schoolName: 'Rutgers' },
+      sections: {
+        bio: { bio: 'VP at Saba Capital Management.' },
+        jobs: { items: [{ title: 'VP', company: 'Saba Capital Management' }] },
+        education: { items: [{ school: 'Rutgers' }] },
+        socials: { items: [{ media: 'linkedin', handle: 'daniel-kim-saba' }] },
+      },
+    },
+  };
+  const substantiveHigherSources = {
+    confidence: 0.29,
+    match_summary: exactNameSummary,
+    preview: { displayName: 'Daniel Kim', sourceCount: 18 },
+    profile: {
+      displayName: 'Daniel Kim',
+      headline: { jobTitle: 'Founder', companyName: 'Acme Corp' },
+      sections: {
+        bio: { bio: 'Founder at Acme Corp.' },
+        jobs: { items: [{ title: 'Founder', company: 'Acme Corp' }] },
+        socials: { items: [{ media: 'linkedin', handle: 'daniel-kim-acme' }] },
+      },
+    },
+  };
+
+  const ranked = rankOrbitCandidates(
+    [joblessStub, thinHighSourceStub, substantiveLowerSources],
+    { type: 'name', value: 'Daniel Kim' },
+  );
+  assert.equal(ranked[0], substantiveLowerSources);
+
+  // Among substantive candidates, more sources still wins.
+  const rankedSubstantive = rankOrbitCandidates(
+    [substantiveLowerSources, thinHighSourceStub, substantiveHigherSources],
+    { type: 'name', value: 'Daniel Kim' },
+  );
+  assert.equal(rankedSubstantive[0], substantiveHigherSources);
+  assert.equal(rankedSubstantive[1], substantiveLowerSources);
+});
+
+test('buildDeciderRequest compacts work and education uniformly across providers without dropping history', () => {
+  const contact = { type: 'description', value: 'CTO of Stripe' };
+  const hugeUrl = 'https://storage.googleapis.com/example/' + 'a'.repeat(400);
+  const rawProfile = {
+    displayName: 'Jane Example',
+    headline: { jobTitle: 'CTO', companyName: 'Example Corp' },
+    sections: {
+      bio: { bio: 'Technology executive.' },
+      jobs: {
+        items: Array.from({ length: 8 }, (_, idx) => ({
+          id: `00000000-0000-0000-0000-00000000000${idx}`,
+          imageUrl: hugeUrl,
+          title: idx === 0 ? 'CTO' : `Engineer ${idx}`,
+          company: idx === 0 ? 'Stripe' : `Company ${idx}`,
+          startDate: '2020-01',
+          endDate: '2025-01',
+          summary: 'x'.repeat(500),
+        })),
+      },
+      education: {
+        items: [{ id: 'edu-1', imageUrl: hugeUrl, school: 'MIT', degree: 'BS', fieldOfStudy: 'CS' }],
+      },
+    },
+  };
+  const signals = evaluateDeterministicSignals(contact, rawProfile, 'orbit');
+  const body = buildDeciderRequest(contact, 'orbit', { name: 'Jane Example', profile: rawProfile }, signals);
+  const parsed = JSON.parse(body);
+  assert.ok(Buffer.byteLength(body) < 8000);
+  assert.equal(parsed.state.profile.work.length, 8);
+  assert.equal(parsed.state.profile.work[0].company, 'Stripe');
+  assert.equal(parsed.state.profile.work[0].imageUrl, undefined);
+  assert.equal(parsed.state.profile.work[0].id, undefined);
+  assert.equal(parsed.state.profile.education[0].school, 'MIT');
+  assert.equal(parsed.state.profile.education[0].imageUrl, undefined);
 });

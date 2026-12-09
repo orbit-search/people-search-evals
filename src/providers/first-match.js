@@ -3,6 +3,7 @@ import {
   compareOrbitCandidates,
   hasOrbitIdentifierConflict,
   isExactOrbitIdentifierMatch,
+  isSubstantiveOrbitProfile,
   orbitConfidenceLevel,
   orbitConfidenceScore,
   orbitProfile,
@@ -101,7 +102,7 @@ export function firstProviderMatch(provider, contact, rawResponse, httpStatus, o
         if (top.score === 0 && !top.exact) return null;
         if (isContactLookup && top.level === 'low' && !top.exact) return null;
         const higherPending = allExactNameBySources
-          ? pending.some(({ candidate }) => orbitSourceCount(candidate) > orbitSourceCount(top.candidate))
+          ? pending.some(({ candidate }) => !isSubstantiveOrbitProfile(top.candidate) && orbitSourceCount(candidate) > orbitSourceCount(top.candidate))
           : pending.some(({ candidate }) => compareOrbitCandidates(candidate, top.candidate, contact.type) < 0);
         if (higherPending) return null;
       }

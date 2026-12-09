@@ -255,13 +255,69 @@ export function compareOrbitCandidates(first, second, contactType) {
   return orbitSourceCount(second) - orbitSourceCount(first);
 }
 
-/** Rank Orbit candidates, defaulting to most sources when all results of a bare-name search are exact name matches.
+/** Count populated core substance signals on an Orbit candidate (0–5: bio, headline role/company, jobs, education, contacts/socials).
+ * @param {unknown} candidate @returns {number} */
+export function orbitProfileCompleteness(candidate) {
+  const profile = orbitProfile(candidate);
+  const sections = record(profile.sections);
+  const headline = record(profile.headline);
+  const hasBio = Boolean(
+    string(sections.bio) || string(record(sections.bio).bio) || string(record(sections.bio).summary),
+  );
+  const hasHeadlineRoleOrCompany = Boolean(string(headline.jobTitle) || string(headline.companyName));
+  const jobsItems = record(sections.jobs).items;
+  const hasJobs = Array.isArray(jobsItems) && jobsItems.length > 0;
+  const eduItems = record(sections.education).items;
+  const hasEducation = Boolean(
+    string(headline.schoolName) || (Array.isArray(eduItems) && eduItems.length > 0),
+  );
+  const socialItems = record(sections.socials).items;
+  const hasContactOrSocials = Boolean(
+    (Array.isArray(socialItems) && socialItems.length > 0) ||
+    (Array.isArray(profile.emails) && profile.emails.length > 0) ||
+    (Array.isArray(profile.phoneNumbers) && profile.phoneNumbers.length > 0),
+  );
+  return Number(hasBio) + Number(hasHeadlineRoleOrCompany) + Number(hasJobs) + Number(hasEducation) + Number(hasContactOrSocials);
+}
+
+/** True when an Orbit candidate has structured career/education context rather than being a thin stub.
+ * @param {unknown} candidate @returns {boolean} */
+export function isSubstantiveOrbitProfile(candidate) {
+  const profile = orbitProfile(candidate);
+  const sections = record(profile.sections);
+  const headline = record(profile.headline);
+  const jobsItems = record(sections.jobs).items;
+  const eduItems = record(sections.education).items;
+  const hasCareerOrEdu = Boolean(
+    string(headline.jobTitle) ||
+    string(headline.companyName) ||
+    string(headline.schoolName) ||
+    (Array.isArray(jobsItems) && jobsItems.length > 0) ||
+    (Array.isArray(eduItems) && eduItems.length > 0),
+  );
+  return hasCareerOrEdu && orbitProfileCompleteness(candidate) >= 3;
+}
+
+/** Order exact-name candidates in a bare-name search: prefer substantive profiles (with career/education context)
+ * over thin stubs, then break ties by source count, completeness, and confidence.
+ * @param {unknown} first @param {unknown} second @returns {number} */
+export function compareExactNameOrbitCandidates(first, second) {
+  const substantiveDelta = Number(isSubstantiveOrbitProfile(second)) - Number(isSubstantiveOrbitProfile(first));
+  if (substantiveDelta) return substantiveDelta;
+  const sourceDelta = orbitSourceCount(second) - orbitSourceCount(first);
+  if (sourceDelta) return sourceDelta;
+  const completenessDelta = orbitProfileCompleteness(second) - orbitProfileCompleteness(first);
+  if (completenessDelta) return completenessDelta;
+  return (orbitConfidenceScore(second) ?? 0) - (orbitConfidenceScore(first) ?? 0);
+}
+
+/** Rank Orbit candidates, preferring substantive profiles then most sources when all results of a bare-name search are exact name matches.
  * @template T
  * @param {readonly T[]} candidates @param {{type: string, company?: string}} contact
  * @param {(item: T) => unknown} [extract] @returns {T[]} */
 export function rankOrbitCandidates(candidates, contact, extract = (item) => item) {
   if (allExactOrbitNameMatches(candidates.map(extract), contact)) {
-    return candidates.toSorted((first, second) => orbitSourceCount(extract(second)) - orbitSourceCount(extract(first)));
+    return candidates.toSorted((first, second) => compareExactNameOrbitCandidates(extract(first), extract(second)));
   }
   return candidates.toSorted((first, second) => compareOrbitCandidates(extract(first), extract(second), contact.type));
 }

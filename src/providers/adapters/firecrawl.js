@@ -165,7 +165,9 @@ export default defineProvider({
   parseCharge(url, _headers, body) {
     if (url.hostname !== 'api.firecrawl.dev' || !url.pathname.startsWith('/v2/agent/')) return null;
     if (body.status !== 'completed' && body.status !== 'failed') return null;
-    return isValidChargeAmount(body.creditsUsed) ? { unit: 'credits', amount: body.creditsUsed } : null;
+    if (isValidChargeAmount(body.creditsUsed)) return { unit: 'credits', amount: body.creditsUsed };
+    const exchangeCredits = asRecord(body.exchange).creditsUsed;
+    return isValidChargeAmount(exchangeCredits) ? { unit: 'credits', amount: exchangeCredits } : null;
   },
   async lookup({ contact, key, state, save, request }) {
     const headers = { Authorization: `Bearer ${key}` };

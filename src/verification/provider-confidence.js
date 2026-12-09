@@ -266,6 +266,53 @@ export function usesDeciderVerification(contact) {
   return contact.type === 'description' || (contact.type === 'name' && Boolean(text(contact.company)));
 }
 
+/** Compact a single work-history entry uniformly across providers, stripping IDs, icons, and media URLs
+ * so rich profiles retain full employment evidence well under the Decider byte budget.
+ * @param {unknown} item @returns {Record<string, unknown> | string | null} */
+function compactWorkItem(item) {
+  if (typeof item === 'string') return item.trim() || null;
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+  const entry = /** @type {Record<string, unknown>} */ (item);
+  const companyObj = entry.company && typeof entry.company === 'object' && !Array.isArray(entry.company)
+    ? /** @type {Record<string, unknown>} */ (entry.company) : null;
+  const orgObj = entry.organization && typeof entry.organization === 'object' && !Array.isArray(entry.organization)
+    ? /** @type {Record<string, unknown>} */ (entry.organization) : null;
+  const titleObj = entry.title && typeof entry.title === 'object' && !Array.isArray(entry.title)
+    ? /** @type {Record<string, unknown>} */ (entry.title) : null;
+  const compact = {
+    title: text(entry.title) || text(titleObj?.name) || text(entry.jobTitle) || text(entry.job_title) || text(entry.role) || text(entry.position),
+    company: text(entry.company) || text(companyObj?.name) || text(entry.companyName) || text(entry.company_name) || text(orgObj?.name) || text(entry.organization),
+    start: text(entry.start_date) || text(entry.startDate) || text(entry.from) || (typeof entry.startYear === 'number' ? String(entry.startYear) : text(entry.startYear)),
+    end: text(entry.end_date) || text(entry.endDate) || text(entry.to) || (typeof entry.endYear === 'number' ? String(entry.endYear) : text(entry.endYear)),
+    dates: text(entry.dates) || text(entry.period) || text(entry.duration),
+    current: typeof entry.isCurrent === 'boolean' ? entry.isCurrent : (typeof entry.is_current === 'boolean' ? entry.is_current : undefined),
+    location: text(entry.location),
+    summary: (text(entry.summary) || text(entry.description)).slice(0, 240),
+  };
+  const filtered = Object.fromEntries(Object.entries(compact).filter(([, v]) => v !== undefined && v !== ''));
+  return Object.keys(filtered).length ? filtered : null;
+}
+
+/** Compact a single education entry uniformly across providers, stripping IDs and image URLs.
+ * @param {unknown} item @returns {Record<string, unknown> | string | null} */
+function compactEducationItem(item) {
+  if (typeof item === 'string') return item.trim() || null;
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+  const entry = /** @type {Record<string, unknown>} */ (item);
+  const schoolObj = entry.school && typeof entry.school === 'object' && !Array.isArray(entry.school)
+    ? /** @type {Record<string, unknown>} */ (entry.school) : null;
+  const compact = {
+    school: text(entry.school) || text(schoolObj?.name) || text(entry.schoolName) || text(entry.school_name) || text(entry.institution) || text(entry.name),
+    degree: text(entry.degree) || (Array.isArray(entry.degrees) ? entry.degrees.filter((d) => typeof d === 'string').join(', ') : ''),
+    field: text(entry.field_of_study) || text(entry.fieldOfStudy) || text(entry.major) || (Array.isArray(entry.majors) ? entry.majors.filter((m) => typeof m === 'string').join(', ') : ''),
+    start: text(entry.start_date) || text(entry.startDate) || (typeof entry.startYear === 'number' ? String(entry.startYear) : text(entry.startYear)),
+    end: text(entry.end_date) || text(entry.endDate) || (typeof entry.endYear === 'number' ? String(entry.endYear) : text(entry.endYear)),
+    dates: text(entry.dates) || text(entry.period),
+  };
+  const filtered = Object.fromEntries(Object.entries(compact).filter(([, v]) => v !== undefined && v !== ''));
+  return Object.keys(filtered).length ? filtered : null;
+}
+
 /** Build a compact, bounded representation of a provider's returned profile for Decider.
  * @param {CandidateInput} candidate @param {Record<string, unknown>} captured */
 function compactProfile(candidate, captured) {
@@ -293,6 +340,16 @@ function compactProfile(candidate, captured) {
     ? /** @type {unknown[]} */ (/** @type {Record<string, unknown>} */ (sections.jobs).items) : undefined;
   const orbitEdu = sections?.education && typeof sections.education === 'object' && Array.isArray(/** @type {Record<string, unknown>} */ (sections.education).items)
     ? /** @type {unknown[]} */ (/** @type {Record<string, unknown>} */ (sections.education).items) : undefined;
+  const rawWork = Array.isArray(captured.work) ? captured.work.slice(0, 8)
+    : (orbitJobs ? orbitJobs.slice(0, 8)
+      : (Array.isArray(raw.experience) ? raw.experience.slice(0, 8)
+        : (Array.isArray(raw.work_history) ? raw.work_history.slice(0, 8) : undefined)));
+  const rawEducation = Array.isArray(captured.education) ? captured.education.slice(0, 5)
+    : (orbitEdu ? orbitEdu.slice(0, 5)
+      : (Array.isArray(raw.education) ? raw.education.slice(0, 5)
+        : (Array.isArray(raw.schools) ? raw.schools.slice(0, 5) : undefined)));
+  const compactWork = rawWork ? rawWork.map(compactWorkItem).filter((item) => item !== null) : undefined;
+  const compactEducation = rawEducation ? rawEducation.map(compactEducationItem).filter((item) => item !== null) : undefined;
   const merged = {
     name: candidate.name || text(captured.name) || text(raw.displayName) || text(raw.personName) || text(raw.full_name) || text(raw.fullName) || text(nameObj?.full) || text(raw.name),
     headline: text(captured.bio) || orbitBio || text(raw.bio) || text(raw.description) || text(raw.headline) || text(raw.title) || text(raw.summary),
@@ -303,8 +360,8 @@ function compactProfile(candidate, captured) {
     emails: captured.emails ?? raw.emails ?? (raw.email ? [raw.email] : undefined),
     phones: captured.phones ?? raw.phones ?? raw.phoneNumbers ?? raw.phone_numbers ?? (raw.phone ? [raw.phone] : undefined),
     socials: captured.socials ?? raw.social_urls ?? raw.profiles,
-    work: Array.isArray(captured.work) ? captured.work.slice(0, 8) : (orbitJobs ? orbitJobs.slice(0, 6) : (Array.isArray(raw.experience) ? raw.experience.slice(0, 6) : (Array.isArray(raw.work_history) ? raw.work_history.slice(0, 6) : undefined))),
-    education: Array.isArray(captured.education) ? captured.education.slice(0, 5) : (orbitEdu ? orbitEdu.slice(0, 5) : (Array.isArray(raw.education) ? raw.education.slice(0, 5) : (Array.isArray(raw.schools) ? raw.schools.slice(0, 5) : undefined))),
+    work: compactWork,
+    education: compactEducation,
     snippet: text(raw.snippet || raw.text).slice(0, 1200) || undefined,
   };
   return Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== undefined && v !== '' && (!Array.isArray(v) || v.length > 0)));
