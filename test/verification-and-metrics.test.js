@@ -139,6 +139,42 @@ test('providerAverages counts unsupported inputs as misses and inputRates isolat
   assert.deepEqual(phoneRates.map((r) => [r.provider, r.matches, r.attempts]), [['orbit', 1, 1]]);
 });
 
+test('newly added providers are not penalized for historical searches and mark insufficient data', () => {
+  const historical = [
+    { created_at: 1000, results: JSON.stringify([{ id: 'orbit', status: 'matched', failure: null, seconds: 1, fields: ['Name'], cost: 0.005 }]) },
+    { created_at: 2000, results: JSON.stringify([{ id: 'orbit', status: 'matched', failure: null, seconds: 1, fields: ['Name'], cost: 0.005 }]) },
+    { created_at: 3000, results: JSON.stringify([
+      { id: 'orbit', status: 'matched', failure: null, seconds: 1, fields: ['Name'], cost: 0.005 },
+      { id: 'contextdev', status: 'matched', failure: null, seconds: 0.4, fields: ['Name', 'Company'], cost: 0.02 },
+    ]) },
+    // After contextdev launched (created_at 4000 >= 3000), a phone search where contextdev is absent counts as a miss.
+    { created_at: 4000, results: JSON.stringify([
+      { id: 'orbit', status: 'matched', failure: null, seconds: 1, fields: ['Name'], cost: 0.005 },
+    ]) },
+  ];
+
+  // Brand-new provider (firecrawl) has zero comparisons -> attempts: 0, foundRate: null (never 0%).
+  // contextdev launched at t=3000 -> only counts t=3000 (match) and t=4000 (unsupported miss), NOT t=1000/2000.
+  const raw = providerAverages(historical, ['orbit', 'contextdev', 'firecrawl']);
+  const byId = new Map(raw.map((r) => [r.provider, r]));
+  assert.equal(byId.get('orbit').attempts, 4);
+  assert.equal(byId.get('contextdev').attempts, 2);
+  assert.equal(byId.get('contextdev').foundRate, 0.5);
+  assert.equal(byId.get('firecrawl').attempts, 0);
+  assert.equal(byId.get('firecrawl').foundRate, null);
+  assert.equal(byId.get('firecrawl').insufficientData, true);
+
+  // With minAttempts: 5, providers under threshold show insufficientData and null headline metrics.
+  const thresholded = providerAverages(historical, ['orbit', 'contextdev', 'firecrawl'], { minAttempts: 5 });
+  for (const row of thresholded) {
+    assert.equal(row.insufficientData, true);
+    assert.equal(row.foundRate, null);
+    assert.equal(row.seconds, null);
+    assert.equal(row.cost, null);
+    assert.equal(row.fields, null);
+  }
+});
+
 test('providerSearchMethods matches supportsPersonLookup and exports all 35 profile fields', () => {
   assert.equal(PROFILE_FIELDS.length, 35);
   for (const provider of DEFAULT_PROVIDERS) {

@@ -1,6 +1,6 @@
 {
   "name": "@orbit-search/people-search-evals",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "description": "Core evaluation engine for People Search Evals (peoplesearchevals.com): provider adapters, match verification, 35-field profile depth extraction, pricing, and coverage aggregation.",
   "type": "module",
   "license": "MIT",
