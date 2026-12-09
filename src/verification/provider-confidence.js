@@ -106,7 +106,7 @@ function extractIdentifiers(raw, provider) {
     }
     for (const k of ['linkedin', 'linkedin_url', 'linkedinUrl', 'url', 'sourceUrl', 'profile_url']) addUrlOrHandle(src[k]);
     for (const k of ['twitter_username', 'twitter_url', 'github_username', 'github_url', 'username', 'handle']) addUrlOrHandle(src[k]);
-    for (const k of ['socials', 'social_profiles', 'socialProfiles', 'profiles']) {
+    for (const k of ['socials', 'social_profiles', 'socialProfiles', 'profiles', 'social_urls', 'website_urls']) {
       const list = src[k];
       if (Array.isArray(list)) {
         for (const item of list) {
@@ -243,7 +243,9 @@ function isExactNameMatch(targetName, candidate, captured) {
   const target = normalizePersonName(targetName);
   if (!target) return false;
   const raw = candidate.profile ?? {};
-  const firstLast = [text(raw.first_name ?? raw.firstName), text(raw.last_name ?? raw.lastName)].filter(Boolean).join(' ');
+  const nameObj = raw.name && typeof raw.name === 'object' && !Array.isArray(raw.name)
+    ? /** @type {Record<string, unknown>} */ (raw.name) : null;
+  const firstLast = [text(raw.first_name ?? raw.firstName ?? nameObj?.first), text(raw.last_name ?? raw.lastName ?? nameObj?.last)].filter(Boolean).join(' ');
   const names = [
     candidate.name,
     text(captured.name),
@@ -251,6 +253,7 @@ function isExactNameMatch(targetName, candidate, captured) {
     text(raw.personName),
     text(raw.full_name),
     text(raw.fullName),
+    text(nameObj?.full),
     text(raw.name),
     firstLast,
   ];
@@ -273,6 +276,16 @@ function compactProfile(candidate, captured) {
     ? /** @type {Record<string, unknown>} */ (raw.sections) : null;
   const locObj = raw.location && typeof raw.location === 'object' && !Array.isArray(raw.location)
     ? /** @type {Record<string, unknown>} */ (raw.location) : null;
+  const nameObj = raw.name && typeof raw.name === 'object' && !Array.isArray(raw.name)
+    ? /** @type {Record<string, unknown>} */ (raw.name) : null;
+  const currentRoleObj = raw.current_role && typeof raw.current_role === 'object' && !Array.isArray(raw.current_role)
+    ? /** @type {Record<string, unknown>} */ (raw.current_role) : null;
+  const searchRoleObj = raw.role && typeof raw.role === 'object' && !Array.isArray(raw.role)
+    ? /** @type {Record<string, unknown>} */ (raw.role) : null;
+  const currentRoleOrg = currentRoleObj?.organization && typeof currentRoleObj.organization === 'object' && !Array.isArray(currentRoleObj.organization)
+    ? /** @type {Record<string, unknown>} */ (currentRoleObj.organization) : null;
+  const searchRoleCompany = searchRoleObj?.company && typeof searchRoleObj.company === 'object' && !Array.isArray(searchRoleObj.company)
+    ? /** @type {Record<string, unknown>} */ (searchRoleObj.company) : null;
   const orbitBio = sections?.bio && typeof sections.bio === 'object'
     ? text(/** @type {Record<string, unknown>} */ (sections.bio).bio) || text(/** @type {Record<string, unknown>} */ (sections.bio).summary)
     : text(sections?.bio);
@@ -281,17 +294,17 @@ function compactProfile(candidate, captured) {
   const orbitEdu = sections?.education && typeof sections.education === 'object' && Array.isArray(/** @type {Record<string, unknown>} */ (sections.education).items)
     ? /** @type {unknown[]} */ (/** @type {Record<string, unknown>} */ (sections.education).items) : undefined;
   const merged = {
-    name: candidate.name || text(captured.name) || text(raw.displayName) || text(raw.personName) || text(raw.full_name) || text(raw.fullName) || text(raw.name),
-    headline: text(captured.bio) || orbitBio || text(raw.headline) || text(raw.title) || text(raw.summary),
-    role: text(captured.role) || text(headlineObj?.jobTitle) || text(raw.job_title) || text(raw.currentPosition),
-    company: text(captured.company) || text(headlineObj?.companyName) || text(raw.job_company_name) || text(raw.currentCompany),
-    location: text(captured.location) || (locObj ? [text(locObj.city), text(locObj.region), text(locObj.country)].filter(Boolean).join(', ') : '') || text(raw.location_name) || text(raw.locationName),
+    name: candidate.name || text(captured.name) || text(raw.displayName) || text(raw.personName) || text(raw.full_name) || text(raw.fullName) || text(nameObj?.full) || text(raw.name),
+    headline: text(captured.bio) || orbitBio || text(raw.bio) || text(raw.description) || text(raw.headline) || text(raw.title) || text(raw.summary),
+    role: text(captured.role) || text(headlineObj?.jobTitle) || text(currentRoleObj?.title) || text(searchRoleObj?.title) || text(raw.current_role) || text(raw.job_title) || text(raw.currentPosition),
+    company: text(captured.company) || text(headlineObj?.companyName) || text(currentRoleOrg?.name) || text(searchRoleCompany?.name) || text(raw.company) || text(raw.job_company_name) || text(raw.currentCompany),
+    location: text(captured.location) || text(locObj?.display) || (locObj ? [text(locObj.city), text(locObj.region), text(locObj.country ?? locObj.country_code)].filter(Boolean).join(', ') : '') || text(raw.location) || text(raw.location_name) || text(raw.locationName),
     linkedin: text(captured.linkedin) || text(raw.linkedin_url) || text(raw.linkedinUrl) || text(raw.url),
     emails: captured.emails ?? raw.emails ?? (raw.email ? [raw.email] : undefined),
-    phones: captured.phones ?? raw.phoneNumbers ?? raw.phone_numbers ?? (raw.phone ? [raw.phone] : undefined),
-    socials: captured.socials,
-    work: Array.isArray(captured.work) ? captured.work.slice(0, 8) : (orbitJobs ? orbitJobs.slice(0, 6) : (Array.isArray(raw.experience) ? raw.experience.slice(0, 6) : undefined)),
-    education: Array.isArray(captured.education) ? captured.education.slice(0, 5) : (orbitEdu ? orbitEdu.slice(0, 5) : undefined),
+    phones: captured.phones ?? raw.phones ?? raw.phoneNumbers ?? raw.phone_numbers ?? (raw.phone ? [raw.phone] : undefined),
+    socials: captured.socials ?? raw.social_urls ?? raw.profiles,
+    work: Array.isArray(captured.work) ? captured.work.slice(0, 8) : (orbitJobs ? orbitJobs.slice(0, 6) : (Array.isArray(raw.experience) ? raw.experience.slice(0, 6) : (Array.isArray(raw.work_history) ? raw.work_history.slice(0, 6) : undefined))),
+    education: Array.isArray(captured.education) ? captured.education.slice(0, 5) : (orbitEdu ? orbitEdu.slice(0, 5) : (Array.isArray(raw.education) ? raw.education.slice(0, 5) : (Array.isArray(raw.schools) ? raw.schools.slice(0, 5) : undefined))),
     snippet: text(raw.snippet || raw.text).slice(0, 1200) || undefined,
   };
   return Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== undefined && v !== '' && (!Array.isArray(v) || v.length > 0)));

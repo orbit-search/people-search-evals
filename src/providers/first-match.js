@@ -12,9 +12,8 @@ import {
 } from './orbit.js';
 import { monidProfiles, summarizeMonidPerson } from './monid.js';
 import { summarizeEnrichment } from './enrichment.js';
-import { supportsRankedSearch } from './provider-search.js';
+import { getProvider } from './registry.js';
 
-const monidProviders = ['apollo', 'hunterio', 'pdl', 'datalegion', 'contactout'];
 const terminalOrbit = ['completed', 'completed_with_errors', 'failed'];
 
 /** Return true once an Orbit profile contains at least one populated section.
@@ -42,19 +41,21 @@ function hasOrbitProfileSections(profile) {
 
 // Capture the first usable response independently of billing settlement.
 /**
- * @param {string} provider @param {{type: string, value: string}} contact
+ * @param {string} provider @param {{type: string, value: string, company?: string}} contact
  * @param {unknown} rawResponse @param {number} httpStatus
  * @param {(evidence: unknown, profile: Record<string, unknown>) => void} [observeProfile]
  * @param {import('./provider-search.js').ObserveProfiles} [observeProfiles]
  * @returns {FirstMatch | null}
  */
 export function firstProviderMatch(provider, contact, rawResponse, httpStatus, observeProfile, observeProfiles) {
-  let raw = rawResponse;
-  if (!(httpStatus >= 200 && httpStatus < 300) || !raw || typeof raw !== 'object') return null;
+  if (!(httpStatus >= 200 && httpStatus < 300) || !rawResponse || typeof rawResponse !== 'object') return null;
+  const raw = /** @type {Record<string, unknown>} */ (rawResponse);
+  const def = getProvider(provider);
+  if (!def) return null;
   try {
-    if (provider === 'orbit') {
-      if (!['running', ...terminalOrbit].includes(raw.status) || !Array.isArray(raw.results)) return null;
-      const isRunning = !terminalOrbit.includes(raw.status);
+    if (def.routing === 'orbit') {
+      if (!['running', ...terminalOrbit].includes(String(raw.status)) || !Array.isArray(raw.results)) return null;
+      const isRunning = !terminalOrbit.includes(String(raw.status));
       const isContactLookup = contact.type === 'email' || contact.type === 'phone';
       /** @type {{candidate: Record<string, unknown>, person: {name: string, bio: string, url?: string}, profile: Record<string, unknown>, score: number | null, level: string | null, exact: boolean, conflict: boolean}[]} */
       const usable = [];
@@ -109,7 +110,7 @@ export function firstProviderMatch(provider, contact, rawResponse, httpStatus, o
         person: top.person,
         confidence: top.candidate.confidence ?? null,
         confidenceStatus: top.candidate.confidence_status ?? null,
-        responseStatus: raw.status,
+        responseStatus: String(raw.status),
         candidateStatus: typeof top.candidate.status === 'string' ? top.candidate.status : undefined,
         profileId: typeof top.profile.id === 'string' && top.profile.id
           ? top.profile.id
@@ -132,18 +133,18 @@ export function firstProviderMatch(provider, contact, rawResponse, httpStatus, o
       }
       return first;
     }
-    if (monidProviders.includes(provider)) {
-      const status = raw.providerResponse?.httpStatus;
-      if (!['READY', 'RUNNING', 'COMPLETED'].includes(raw.status) || !(status >= 200 && status < 300)) return null;
+    if (def.routing === 'monid') {
+      const providerResponse = /** @type {Record<string, unknown> | undefined} */ (raw.providerResponse);
+      const status = typeof providerResponse?.httpStatus === 'number' ? providerResponse.httpStatus : 0;
+      if (!['READY', 'RUNNING', 'COMPLETED'].includes(String(raw.status)) || !(status >= 200 && status < 300)) return null;
       observeProfiles?.(monidProfiles(provider, raw.output));
       const person = summarizeMonidPerson(provider, raw.output, contact,
         (profile) => observeProfile?.(raw.output, profile));
       if (!person) return null;
-      return { person, responseStatus: raw.status };
+      return { person, responseStatus: String(raw.status) };
     }
-    if (provider === 'sixtyfour' && !supportsRankedSearch(provider, contact.type)) {
-      if (!['pending', 'queued', 'running', 'processing', 'completed'].includes(raw.status)) return null;
-      raw = raw.result;
+    if (def.extractFirstMatch) {
+      return def.extractFirstMatch({ contact, raw, httpStatus, observeProfile, observeProfiles });
     }
     const result = summarizeEnrichment(provider, contact, raw, observeProfile, observeProfiles);
     if (result.status !== 'matched') return null;

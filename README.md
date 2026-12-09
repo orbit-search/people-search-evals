@@ -4,7 +4,7 @@
 
 <p><strong>The open-source evaluation engine powering <a href="https://peoplesearchevals.com">peoplesearchevals.com</a></strong></p>
 
-<p>Live benchmarking across 10 people-search APIs — uniform match verification, 35-field depth scoring, and transparent per-call pricing.</p>
+<p>Live benchmarking across 12 people-search APIs — uniform match verification, 35-field depth scoring, and transparent per-call pricing.</p>
 
 <p>
   <a href="https://peoplesearchevals.com"><img src="https://img.shields.io/badge/Live%20Benchmark-peoplesearchevals.com-0f172a?style=flat-square" alt="Live Benchmark" /></a>
@@ -30,7 +30,7 @@ The live site at [peoplesearchevals.com](https://peoplesearchevals.com) imports 
 ## How the Benchmark Works
 
 ### 1. Live Multi-Provider Execution
-Lookups run live against **10 people-search providers** across up to 8 input types — **Name**, **Email**, **Phone**, **LinkedIn**, **Description**, **Social handle**, **Address**, and **Face Search** — routed through each provider's live supported capability matrix.
+Lookups run live against **12 people-search providers** across up to 8 input types — **Name**, **Email**, **Phone**, **LinkedIn**, **Description**, **Social handle**, **Address**, and **Face Search** — routed through each provider's live supported capability matrix.
 
 ### 2. Uniform Match Verification
 Every evaluated provider (including Orbit) passes through the exact same verification pipeline before a response can be counted as a match:
@@ -68,6 +68,10 @@ Cost tracking prioritizes **settled USD and credit billing receipts** returned d
 | **Hunter** | [Monid](https://monid.ai) | Email, LinkedIn |
 | **Exa** | Direct API | Name, Description |
 | **Perplexity** | Direct API | Name, Description |
+| **Context.dev** | Direct API | Name, Email, LinkedIn, Description |
+| **Firecrawl Alexandria** | Direct API | Name, Email, Phone, LinkedIn, Description, Social handle, Address |
+
+Want to add another provider? See [`ADDING_PROVIDERS.md`](ADDING_PROVIDERS.md) for the standardized adapter contract and template.
 
 ## Powered by Monid
 
@@ -86,8 +90,11 @@ npm test
 | Path | Description |
 | :--- | :--- |
 | [`src/index.js`](src/index.js) | Public package entry point re-exporting all modules |
-| **Provider Adapters** | |
-| [`src/providers/enrichment.js`](src/providers/enrichment.js) | Unified lookup router and supported-input capability matrix |
+| **Provider Adapters & Registry** | |
+| [`src/providers/contract.js`](src/providers/contract.js) | Standardized `defineProvider()` contract, validation, and sync/async execution helpers |
+| [`src/providers/registry.js`](src/providers/registry.js) | Single source of truth for all registered providers, env keys, visibility, and column priority |
+| [`src/providers/adapters/`](src/providers/adapters/) | One self-contained adapter module per provider (`orbit`, `apollo`, `hunterio`, `pdl`, `sixtyfour`, `pearch`, `datalegion`, `contactout`, `exa`, `perplexity`, `contextdev`, `firecrawl`) |
+| [`src/providers/enrichment.js`](src/providers/enrichment.js) | Unified lookup router backed by the provider registry |
 | [`src/providers/orbit.js`](src/providers/orbit.js) | Orbit Search (`/v3/search`, `/v3/faces/detect`, ranking, exact checks) |
 | [`src/providers/monid.js`](src/providers/monid.js) | Monid live run client and status/receipt handling |
 | [`src/providers/monid-inputs.js`](src/providers/monid-inputs.js) | Request builders for Apollo, Hunter, PDL, Data Legion, and ContactOut |

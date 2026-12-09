@@ -1,4 +1,6 @@
 // Public entry point for @orbit-search/people-search-evals.
+export * from './providers/contract.js';
+export * from './providers/registry.js';
 export * from './providers/enrichment-error.js';
 export * from './providers/enrichment.js';
 export * from './providers/first-match.js';

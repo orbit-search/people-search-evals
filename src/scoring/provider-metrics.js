@@ -1,8 +1,8 @@
 // Aggregate Coverage, Depth, Cost, and Latency across recorded provider comparisons.
-import { providerNames } from '../providers/enrichment.js';
+import { PROVIDER_IDS } from '../providers/registry.js';
 import { isSuccessfulMatch, normalizeProfileFields } from './profile-model.js';
 
-export const DEFAULT_PROVIDERS = Object.freeze(['orbit', ...Object.keys(providerNames)]);
+export const DEFAULT_PROVIDERS = PROVIDER_IDS;
 
 /** @typedef {{ results?: string, staff?: number, full?: number, input_type?: string, provider?: string, found?: number }} ComparisonRow */
 /** @typedef {{ id: string, status: import('./profile-model.js').ResultStatus, failure: import('./profile-model.js').Failure | null, seconds: number | null, fields: import('./profile-model.js').StoredProfileField[] | null, cost: number | null, costDetail?: { kind?: string } }} StoredResult */

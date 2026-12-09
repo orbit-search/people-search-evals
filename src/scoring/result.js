@@ -1,3 +1,4 @@
+import { getProvider } from '../providers/registry.js';
 import { normalizeProfileFields } from './profile-model.js';
 import { lookupCost } from './pricing.js';
 import { matchFields } from './response-profile.js';
@@ -17,7 +18,7 @@ import { matchFields } from './response-profile.js';
 function statusFor(job) {
   if (job.firstMatchAt != null) return 'matched';
   if (job.state === 'queued' || job.state === 'running') return job.startedAt == null ? 'queued' : 'searching';
-  if (job.result?.status === 'no_match' || (job.provider === 'hunterio' && job.result?.status === 'webmail_unsupported')) return 'no_match';
+  if (job.result?.status === 'no_match' || (getProvider(job.provider)?.treatsWebmailAsNoMatch && job.result?.status === 'webmail_unsupported')) return 'no_match';
   if (['unsupported', 'webmail_unsupported', 'not_configured', 'redacted'].includes(job.result?.status ?? '')) return 'unavailable';
   return 'failed';
 }

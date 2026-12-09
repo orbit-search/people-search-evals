@@ -1,5 +1,5 @@
 // Search-method capability helpers for all evaluated providers.
-import { supportsPersonLookup } from '../providers/enrichment.js';
+import { providerSupportsInput } from '../providers/registry.js';
 
 export const SEARCH_METHODS = /** @type {const} */ ([
   { id: 'name', label: 'Name' },
@@ -20,6 +20,6 @@ export function providerSearchMethods(provider) {
   return SEARCH_METHODS.map(({ id, label }) => ({
     id,
     label,
-    supported: provider === 'orbit' || supportsPersonLookup(provider, id),
+    supported: providerSupportsInput(provider, id),
   }));
 }
