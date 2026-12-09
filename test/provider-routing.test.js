@@ -121,3 +121,69 @@ test('street searches submit a standalone address and retain household members a
     assert.equal(candidates[0].name, 'Ada Example');
   }
 });
+
+test('Monid distinguishes wallet credit exhaustion from spending-control blocks and surfaces 402s', async () => {
+  const blocked = (controls) => new Monid('test-key', async () => Response.json({
+    runId: 'run-1', status: 'BLOCKED', controls,
+  }));
+  await assert.rejects(
+    blocked([{ controlType: 'WORKSPACE_WALLET_BALANCE' }]).lookupProvider('pdl', { type: 'email', value: 'ada@example.com' }, {}, async () => {}),
+    { code: 'monid_insufficient_credits' },
+  );
+  await assert.rejects(
+    blocked([{ controlType: 'DAILY_SPEND_CAP' }]).lookupProvider('pdl', { type: 'email', value: 'ada@example.com' }, {}, async () => {}),
+    { code: 'monid_budget_blocked' },
+  );
+  const http402 = new Monid('test-key', async () => Response.json({
+    runId: 'run-2', status: 'FAILED', providerResponse: { httpStatus: 402 },
+  }));
+  await assert.rejects(
+    http402.lookupProvider('pdl', { type: 'email', value: 'ada@example.com' }, {}, async () => {}),
+    { code: 'monid_http_402' },
+  );
+});
+
+test('Enrichment preserves Retry-After delays and calls beforeRequest only for active provider requests', async () => {
+  let beforeCalls = 0;
+  const service = new Enrichment({ pearch: 'test-key' }, undefined, async () =>
+    new Response('', { status: 429, headers: { 'Retry-After': '45' } }));
+  // Unsupported and unconfigured lookups must not trigger beforeRequest.
+  assert.deepEqual(
+    await service.lookup('pearch', { type: 'phone', value: '+14155552671' }, {}, async () => {}, () => { beforeCalls++; }),
+    { status: 'unsupported' },
+  );
+  assert.deepEqual(
+    await service.lookup('sixtyfour', { type: 'email', value: 'ada@example.com' }, {}, async () => {}, () => { beforeCalls++; }),
+    { status: 'not_configured' },
+  );
+  assert.equal(beforeCalls, 0);
+
+  await assert.rejects(
+    service.lookup('pearch', { type: 'email', value: 'ada@example.com' }, {}, async () => {}, () => { beforeCalls++; }),
+    (err) => err.code === 'enrichment_http_429' && err.retryable === true && err.retryAfter === 45,
+  );
+  assert.equal(beforeCalls, 1);
+
+  // Async beforeRequest hooks must finish before the provider request starts (direct and Monid).
+  const events = [];
+  const asyncDirect = new Enrichment({ pearch: 'test-key' }, undefined, async () => {
+    events.push('fetch');
+    return Response.json({ profile: { first_name: 'Ada', last_name: 'Lovelace' } });
+  });
+  await asyncDirect.lookup('pearch', { type: 'email', value: 'ada@example.com' }, {}, async () => {}, async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    events.push('hook');
+  });
+  assert.deepEqual(events, ['hook', 'fetch']);
+
+  const monidEvents = [];
+  const monid = new Monid('test-key', async () => {
+    monidEvents.push('fetch');
+    return Response.json({ runId: 'r1', status: 'COMPLETED', providerResponse: { httpStatus: 404 } });
+  });
+  await new Enrichment({}, monid).lookup('apollo', { type: 'email', value: 'ada@example.com' }, {}, async () => {}, async () => {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    monidEvents.push('hook');
+  });
+  assert.deepEqual(monidEvents, ['hook', 'fetch']);
+});

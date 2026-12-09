@@ -77,6 +77,10 @@ npm test && npm run check:providers
 
 Once merged and your API key is provisioned for your declared `envKey`, your provider automatically populates across live comparisons, charts, `/learn-more`, and 35-field depth scoring. See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`ADDING_PROVIDERS.md`](ADDING_PROVIDERS.md).
 
+## Downstream Sync
+
+Pushing a version tag (`v*.*.*`) triggers [`.github/workflows/sync-consumers.yml`](.github/workflows/sync-consumers.yml), which runs `npm run bump:engine -- <tag>` in both `orbit-search/orbit-evals` and `orbit-search/finder-bot` and opens or updates a sync pull request in each repository (requires a `SYNC_CONSUMERS_TOKEN` secret with `contents: write` and `pull_requests: write` on both repositories).
+
 ## Powered by Monid
 
 People Search Evals uses **[Monid](https://monid.ai)** to execute **Apollo**, **Hunter**, **People Data Labs**, **Data Legion**, and **ContactOut** live through a single unified pay-per-call API — without managing separate vendor subscriptions, seat minimums, or bespoke billing tiers. Each lookup runs against the live upstream provider and is accounted for using Monid's transparent per-call pricing and settled run receipts.
